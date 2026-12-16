@@ -157,3 +157,11 @@ podsync_0.1.0_amd64.deb, podsync-0.1.0-1.x86_64.rpm, podsync_0.1.0_amd64.AppImag
 podsync-0.1.0-1-x86_64.pkg.tar.zst. `makepkg -f` built the Arch package; it was not installed (that
 needs sudo). Windows installers (.exe, .msi) were not built: they need a Windows machine or the
 release workflow.
+
+## GitHub
+
+- [x] Private repo https://github.com/HyperNotZyper/podsync, pushed; test.yml green on ubuntu-22.04
+      and windows-latest. Found by the Windows run: pnpm version missing in CI (packageManager now
+      set), CRLF checkouts (.gitattributes), a flaky Device test, iPod-relative paths with
+      backslashes (real bug, fixed with `paths::slashed`), a clippy lint. No release or tag yet.
+- [ ] `updpkgsums` needs the tag v0.1.0 to exist
