@@ -1,5 +1,5 @@
 import React from "react";
-import { backend, backendAvailable, errorText } from "./backend";
+import { backend, backendAvailable, type EventChannel, errorText } from "./backend";
 import { hasWarning } from "./filters";
 import { appendSessionLog } from "./sessionLog";
 import type {
@@ -10,6 +10,7 @@ import type {
   ScanProgress,
   Settings,
   SyncOptions,
+  SyncProgress,
   TagBackup,
   TagEdit,
   UnplayableChoice,
@@ -57,6 +58,14 @@ export interface AppState {
   mountError: string | null;
   /** A sync the app opens by itself: from the notice's Sync button, or automatic if chosen. */
   syncRequest: { albumIds: string[]; auto: boolean } | null;
+  /** A write to the iPod or the music folder that is running: its progress and Cancel. */
+  task: Task | null;
+}
+
+export interface Task {
+  title: string;
+  progress: SyncProgress | null;
+  cancelling: boolean;
 }
 
 const idleScan: ScanState = { status: "idle", progress: null, error: null };
@@ -99,6 +108,7 @@ export const initialState: AppState = {
   choosingDevice: false,
   mountError: null,
   syncRequest: null,
+  task: null,
 };
 
 let state: AppState = initialState;
@@ -108,6 +118,37 @@ let stopWatches: (() => void)[] = [];
 let sourceDone: Promise<void> = Promise.resolve();
 
 export const getState = () => state;
+
+/** Bumped when the store is reset, so runs that were waiting for a moment are dropped. */
+let epoch = 0;
+
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Runs a job so that asking for it several times at once does it once. Calls made before it
+ * starts (it waits a moment) share that run; a call made while it runs gets one more run after
+ * it, because things may have changed since it began. A write to the iPod used to start three
+ * scans in the same second; now it starts one.
+ */
+function coalesced(job: () => Promise<void>, delay = 40): () => Promise<void> {
+  let running: Promise<void> | null = null;
+  let waiting: { epoch: number; promise: Promise<void> } | null = null;
+  return () => {
+    if (waiting && waiting.epoch === epoch) return waiting.promise;
+    const mine = epoch;
+    const start = () => {
+      if (waiting?.epoch === mine) waiting = null;
+      if (mine !== epoch) return Promise.resolve();
+      running = job().finally(() => {
+        running = null;
+      });
+      return running;
+    };
+    const promise = running ? running.then(start, start) : pause(delay).then(start);
+    waiting = { epoch: mine, promise };
+    return promise;
+  };
+}
 
 function set(patch: Partial<AppState> | ((s: AppState) => Partial<AppState>)) {
   state = { ...state, ...(typeof patch === "function" ? patch(state) : patch) };
@@ -126,6 +167,7 @@ export function useApp(): AppState {
 }
 
 export function resetStore(next: Partial<AppState> = {}) {
+  epoch += 1;
   for (const stop of stopWatches) stop();
   stopWatches = [];
   sourceDone = Promise.resolve();
@@ -338,27 +380,35 @@ export function closeFolderChoice() {
   set((s) => ({ folderChoice: { ...s.folderChoice, open: false } }));
 }
 
-/** Scans these folders together and remembers them. */
-export function scanSources(roots: string[]): Promise<void> {
+/** The folders the next music scan reads: the latest ones asked for. */
+let wantedRoots: string[] = [];
+
+const sourceFlight = coalesced(async () => {
+  const roots = wantedRoots;
   const channel = backend().createChannel<ScanProgress>();
   channel.onmessage = (progress) => set((s) => ({ sourceScan: { ...s.sourceScan, progress } }));
+  set({ sourceScan: { status: "scanning", progress: null, error: null } });
+  try {
+    const source = await backend().invoke<Library>("scan_source", { roots, onProgress: channel });
+    const ids = new Set(source.albums.map((a) => a.id));
+    set((s) => ({
+      source,
+      sourceScan: { status: "ready", progress: null, error: null },
+      selected: s.selected.filter((id) => ids.has(id)),
+    }));
+  } catch (error) {
+    set({ sourceScan: { status: "error", progress: null, error: errorText(error) } });
+  }
+});
+
+/** Scans these folders together and remembers them. Asking twice at once scans once. */
+export function scanSources(roots: string[]): Promise<void> {
+  wantedRoots = roots;
   set((s) => ({
     sourceScan: { status: "scanning", progress: null, error: null },
     settings: { ...s.settings, sourceDirs: roots, sourcesChosen: true },
   }));
-  sourceDone = (async () => {
-    try {
-      const source = await backend().invoke<Library>("scan_source", { roots, onProgress: channel });
-      const ids = new Set(source.albums.map((a) => a.id));
-      set((s) => ({
-        source,
-        sourceScan: { status: "ready", progress: null, error: null },
-        selected: s.selected.filter((id) => ids.has(id)),
-      }));
-    } catch (error) {
-      set({ sourceScan: { status: "error", progress: null, error: errorText(error) } });
-    }
-  })();
+  sourceDone = sourceFlight();
   // An iPod that was already there is told about the albums this scan found.
   void sourceDone.then(announceCurrent);
   return sourceDone;
@@ -374,7 +424,7 @@ function announceCurrent() {
  * Rescans after the watcher saw a change. The library on screen stays as it is until the new one
  * is ready, so nothing flickers; new albums then simply appear as "New".
  */
-async function refreshSourcesQuietly() {
+const quietFlight = coalesced(async () => {
   const roots = state.settings.sourceDirs;
   if (!roots.length || state.sourceScan.status === "scanning") return;
   const channel = backend().createChannel<ScanProgress>();
@@ -386,9 +436,13 @@ async function refreshSourcesQuietly() {
   } catch (error) {
     appendSessionLog(`Could not update the music library: ${errorText(error)}`);
   }
+});
+
+function refreshSourcesQuietly() {
+  return quietFlight();
 }
 
-export async function scanIpod() {
+const ipodFlight = coalesced(async () => {
   const root = state.device?.root;
   if (!root) return;
   const channel = backend().createChannel<ScanProgress>();
@@ -401,6 +455,12 @@ export async function scanIpod() {
   } catch (error) {
     set({ ipodScan: { status: "error", progress: null, error: errorText(error) } });
   }
+});
+
+/** Reads the iPod again. Asking several times at once reads it once. */
+export function scanIpod(): Promise<void> {
+  if (!state.device) return Promise.resolve();
+  return ipodFlight();
 }
 
 /** The library with "On iPod" marks updated after the iPod changed. */
@@ -525,6 +585,30 @@ export async function setConvertSettings(
   } catch (error) {
     appendSessionLog(`Could not save settings: ${errorText(error)}`);
   }
+}
+
+/**
+ * Runs a write to the iPod (or the music folder) with a progress dialog: the counter, the time
+ * left and Cancel. `run` gets the channel the backend reports progress on.
+ */
+export async function runTask<T>(
+  title: string,
+  run: (channel: EventChannel<SyncProgress>) => Promise<T>,
+): Promise<T> {
+  const channel = backend().createChannel<SyncProgress>();
+  channel.onmessage = (progress) => set((s) => (s.task ? { task: { ...s.task, progress } } : {}));
+  set({ task: { title, progress: null, cancelling: false } });
+  try {
+    return await run(channel);
+  } finally {
+    set({ task: null });
+  }
+}
+
+/** The Cancel button of a running task: the backend stops after the current file. */
+export function cancelTask() {
+  set((s) => (s.task ? { task: { ...s.task, cancelling: true } } : {}));
+  void backend().invoke("cancel_sync");
 }
 
 export type { UnplayableChoice };
