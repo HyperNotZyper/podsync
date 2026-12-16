@@ -63,20 +63,21 @@ pub fn known_folder(id: &windows_sys::core::GUID) -> Option<PathBuf> {
 
 /// The path in a form that works past 260 characters: on Windows `\\?\` in front of an absolute
 /// path (and `\\?\UNC\` for a network share); elsewhere the path as it is.
+#[cfg(windows)]
 pub fn long(path: &Path) -> PathBuf {
-    #[cfg(windows)]
-    {
-        let text = path.as_os_str().to_string_lossy();
-        if text.starts_with(r"\\?\") || !path.is_absolute() {
-            return path.to_path_buf();
-        }
-        let text = text.replace('/', "\\");
-        return match text.strip_prefix(r"\\") {
-            Some(share) => PathBuf::from(format!(r"\\?\UNC\{share}")),
-            None => PathBuf::from(format!(r"\\?\{text}")),
-        };
+    let text = path.as_os_str().to_string_lossy();
+    if text.starts_with(r"\\?\") || !path.is_absolute() {
+        return path.to_path_buf();
     }
-    #[cfg(not(windows))]
+    let text = text.replace('/', "\\");
+    match text.strip_prefix(r"\\") {
+        Some(share) => PathBuf::from(format!(r"\\?\UNC\{share}")),
+        None => PathBuf::from(format!(r"\\?\{text}")),
+    }
+}
+
+#[cfg(not(windows))]
+pub fn long(path: &Path) -> PathBuf {
     path.to_path_buf()
 }
 
