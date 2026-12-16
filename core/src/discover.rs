@@ -73,7 +73,11 @@ fn system_dir(key: &str, fallback: &str) -> Option<PathBuf> {
 #[cfg(windows)]
 fn system_dir(key: &str, _fallback: &str) -> Option<PathBuf> {
     use windows_sys::Win32::UI::Shell::{FOLDERID_Downloads, FOLDERID_Music};
-    let id = if key == "XDG_MUSIC_DIR" { &FOLDERID_Music } else { &FOLDERID_Downloads };
+    let id = if key == "XDG_MUSIC_DIR" {
+        &FOLDERID_Music
+    } else {
+        &FOLDERID_Downloads
+    };
     crate::paths::known_folder(id)
 }
 
@@ -99,7 +103,12 @@ pub fn candidate_paths() -> Vec<(PathBuf, String)> {
     if music.as_ref() != Some(&english) {
         list.push((english, "Music folder".into()));
     }
-    let parents: Vec<PathBuf> = music.iter().chain(downloads.iter()).cloned().chain([home.clone()]).collect();
+    let parents: Vec<PathBuf> = music
+        .iter()
+        .chain(downloads.iter())
+        .cloned()
+        .chain([home.clone()])
+        .collect();
     for parent in &parents {
         for (name, label) in PROGRAM_FOLDERS {
             // A bare "download" in the home folder is too generic to look into elsewhere.
@@ -111,7 +120,10 @@ pub fn candidate_paths() -> Vec<(PathBuf, String)> {
     }
     #[cfg(not(windows))]
     for name in ["nicotine/downloads", "Nicotine/downloads"] {
-        list.push((crate::paths::home().join(".local/share").join(name), "Nicotine+ downloads".into()));
+        list.push((
+            crate::paths::home().join(".local/share").join(name),
+            "Nicotine+ downloads".into(),
+        ));
     }
     if let Some(d) = downloads {
         list.push((d, "Downloads".into()));
@@ -157,7 +169,13 @@ pub fn find_music_folders() -> Vec<Candidate> {
         seen.push(key);
         let (files, bytes, truncated) = count_music(&path);
         if files > 0 {
-            found.push(Candidate { path, label, files, bytes, truncated });
+            found.push(Candidate {
+                path,
+                label,
+                files,
+                bytes,
+                truncated,
+            });
         }
     }
     found
@@ -167,7 +185,10 @@ pub fn find_music_folders() -> Vec<Candidate> {
 pub fn without_nested(roots: &[PathBuf]) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = Vec::new();
     for root in roots {
-        if roots.iter().any(|other| other != root && root.starts_with(other)) {
+        if roots
+            .iter()
+            .any(|other| other != root && root.starts_with(other))
+        {
             continue;
         }
         if !out.contains(root) {
@@ -187,19 +208,32 @@ mod tests {
     fn reads_the_music_folder_from_user_dirs() {
         let text = "# comment\nXDG_DESKTOP_DIR=\"$HOME/Desktop\"\nXDG_MUSIC_DIR=\"$HOME/Music\"\n";
         let home = Path::new("/home/user");
-        assert_eq!(parse_user_dir(text, "XDG_MUSIC_DIR", home), Some(PathBuf::from("/home/user/Music")));
+        assert_eq!(
+            parse_user_dir(text, "XDG_MUSIC_DIR", home),
+            Some(PathBuf::from("/home/user/Music"))
+        );
         assert_eq!(parse_user_dir(text, "XDG_DOWNLOAD_DIR", home), None);
         assert_eq!(
             parse_user_dir("XDG_MUSIC_DIR=\"/data/Music\"", "XDG_MUSIC_DIR", home),
             Some(PathBuf::from("/data/Music"))
         );
-        assert_eq!(parse_user_dir("XDG_MUSIC_DIR=\"Music\"", "XDG_MUSIC_DIR", home), None);
+        assert_eq!(
+            parse_user_dir("XDG_MUSIC_DIR=\"Music\"", "XDG_MUSIC_DIR", home),
+            None
+        );
     }
 
     #[test]
     fn nested_folders_are_dropped() {
-        let roots = vec![PathBuf::from("/m/Tidal"), PathBuf::from("/m"), PathBuf::from("/x")];
-        assert_eq!(without_nested(&roots), vec![PathBuf::from("/m"), PathBuf::from("/x")]);
+        let roots = vec![
+            PathBuf::from("/m/Tidal"),
+            PathBuf::from("/m"),
+            PathBuf::from("/x"),
+        ];
+        assert_eq!(
+            without_nested(&roots),
+            vec![PathBuf::from("/m"), PathBuf::from("/x")]
+        );
     }
 
     #[test]

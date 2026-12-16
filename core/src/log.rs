@@ -37,7 +37,9 @@ pub struct SyncLog {
 
 impl SyncLog {
     pub fn new(dir: &Path) -> Self {
-        Self { dir: dir.to_path_buf() }
+        Self {
+            dir: dir.to_path_buf(),
+        }
     }
 
     pub fn file_for_today(&self) -> PathBuf {
@@ -73,7 +75,10 @@ mod tests {
         assert_eq!(date, "2026-12-16");
         assert_eq!(full, "2026-12-16T14:03:22Z");
         assert_eq!(stamp(UNIX_EPOCH).0, "1970-01-01");
-        assert_eq!(stamp(UNIX_EPOCH + Duration::from_secs(951_782_400)).0, "2000-02-29");
+        assert_eq!(
+            stamp(UNIX_EPOCH + Duration::from_secs(951_782_400)).0,
+            "2000-02-29"
+        );
     }
 
     #[test]

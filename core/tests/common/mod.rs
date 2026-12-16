@@ -16,7 +16,11 @@ fn crc8(data: &[u8]) -> u8 {
     for &b in data {
         crc ^= b;
         for _ in 0..8 {
-            crc = if crc & 0x80 != 0 { (crc << 1) ^ 0x07 } else { crc << 1 };
+            crc = if crc & 0x80 != 0 {
+                (crc << 1) ^ 0x07
+            } else {
+                crc << 1
+            };
         }
     }
     crc
@@ -27,7 +31,11 @@ fn crc16(data: &[u8]) -> u16 {
     for &b in data {
         crc ^= (b as u16) << 8;
         for _ in 0..8 {
-            crc = if crc & 0x8000 != 0 { (crc << 1) ^ 0x8005 } else { crc << 1 };
+            crc = if crc & 0x8000 != 0 {
+                (crc << 1) ^ 0x8005
+            } else {
+                crc << 1
+            };
         }
     }
     crc
@@ -50,7 +58,7 @@ pub fn silent_flac(rate: u32, bits: u8, channels: u8, blocks: u32) -> Vec<u8> {
         | total;
     out.extend_from_slice(&packed.to_be_bytes());
     out.extend_from_slice(&[0; 16]); // MD5 unknown
-    // VORBIS_COMMENT (type 4), last block.
+                                     // VORBIS_COMMENT (type 4), last block.
     let vendor = b"podsync-tests";
     let mut vc = (vendor.len() as u32).to_le_bytes().to_vec();
     vc.extend_from_slice(vendor);
@@ -59,7 +67,10 @@ pub fn silent_flac(rate: u32, bits: u8, channels: u8, blocks: u32) -> Vec<u8> {
     out.extend_from_slice(&(vc.len() as u32).to_be_bytes()[1..]);
     out.extend_from_slice(&vc);
     for frame in 0..blocks {
-        assert!(frame < 128, "frame numbers above 127 need longer UTF-8 coding");
+        assert!(
+            frame < 128,
+            "frame numbers above 127 need longer UTF-8 coding"
+        );
         let mut f = vec![0xFF, 0xF8, 0xC0, ((channels - 1) << 4), frame as u8];
         f.push(crc8(&f));
         for _ in 0..channels {
@@ -112,8 +123,17 @@ pub fn tag(path: &Path, tags: Tags) -> PathBuf {
     }
     tag.set_track(tags.track);
     for (kind, data) in tags.pictures {
-        let mime = if data.starts_with(b"\x89PNG") { MimeType::Png } else { MimeType::Jpeg };
-        tag.push_picture(Picture::unchecked(data).pic_type(kind).mime_type(mime).build());
+        let mime = if data.starts_with(b"\x89PNG") {
+            MimeType::Png
+        } else {
+            MimeType::Jpeg
+        };
+        tag.push_picture(
+            Picture::unchecked(data)
+                .pic_type(kind)
+                .mime_type(mime)
+                .build(),
+        );
     }
     // lofty's generic APE writer leaves pictures out; its own APE tag keeps them.
     if kind == lofty::tag::TagType::Ape {
@@ -144,7 +164,8 @@ pub fn progressive_jpeg(w: u16, h: u16) -> Vec<u8> {
     let mut out = Vec::new();
     let mut enc = jpeg_encoder::Encoder::new(&mut out, 85);
     enc.set_progressive(true);
-    enc.encode(&pixels, w, h, jpeg_encoder::ColorType::Rgb).unwrap();
+    enc.encode(&pixels, w, h, jpeg_encoder::ColorType::Rgb)
+        .unwrap();
     out
 }
 
@@ -193,6 +214,10 @@ pub fn flac_layout(bytes: &[u8]) -> (Vec<u8>, Vec<u8>) {
         assert!(i < bytes.len(), "metadata runs past the end: no last block");
     }
     let audio = bytes[i..].to_vec();
-    assert_eq!(&audio[..2], &[0xFF, 0xF8], "audio does not start with a frame");
+    assert_eq!(
+        &audio[..2],
+        &[0xFF, 0xF8],
+        "audio does not start with a frame"
+    );
     (types, audio)
 }

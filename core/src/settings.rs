@@ -109,7 +109,11 @@ mod tests {
     fn the_old_single_music_folder_moves_into_the_list() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("settings.json");
-        std::fs::write(&file, r#"{"sourceDir": "/music", "lastIpod": "/ipod", "writeCovers": false}"#).unwrap();
+        std::fs::write(
+            &file,
+            r#"{"sourceDir": "/music", "lastIpod": "/ipod", "writeCovers": false}"#,
+        )
+        .unwrap();
         let loaded = Settings::load(&file);
         assert_eq!(loaded.source_dirs, vec![std::path::PathBuf::from("/music")]);
         assert!(loaded.sources_chosen);

@@ -176,7 +176,8 @@ fn pictures(tagged: &lofty::file::TaggedFile) -> Vec<lofty::picture::Picture> {
                     .iter()
                     .any(|k| k.eq_ignore_ascii_case(item.key()));
                 if is_picture {
-                    if let Ok(picture) = lofty::picture::Picture::from_ape_bytes(item.key(), bytes) {
+                    if let Ok(picture) = lofty::picture::Picture::from_ape_bytes(item.key(), bytes)
+                    {
                         found.push(picture);
                     }
                 }
@@ -215,7 +216,12 @@ pub fn read_track(path: &Path) -> Result<TrackInfo> {
     };
     if tagged.file_type() == FileType::Mp4 {
         // ALAC reports a bit depth; AAC does not.
-        info.format = if props.bit_depth().is_some() { "ALAC" } else { "AAC" }.into();
+        info.format = if props.bit_depth().is_some() {
+            "ALAC"
+        } else {
+            "AAC"
+        }
+        .into();
     }
     let facts = playback::facts(
         path,
@@ -287,7 +293,11 @@ pub fn embedded_picture(path: &Path) -> Result<Option<Vec<u8>>> {
 /// What a file is, always with its quality: "FLAC · 16-bit · 44.1 kHz" for lossless formats,
 /// "MP3 · 320 kbps" for lossy ones. What is not known is left out; the format is always there.
 pub fn quality_label(track: &TrackInfo) -> String {
-    let format = if track.format.is_empty() { "Audio" } else { track.format.as_str() };
+    let format = if track.format.is_empty() {
+        "Audio"
+    } else {
+        track.format.as_str()
+    };
     let mut parts = vec![format.to_string()];
     let lossy = matches!(format, "MP3" | "AAC" | "Opus" | "Vorbis" | "Speex");
     if lossy {
@@ -376,7 +386,11 @@ mod tests {
         };
         assert_eq!(
             track_problems(&big),
-            vec![TrackProblem::Converted, TrackProblem::TooLarge, TrackProblem::NoAlbum]
+            vec![
+                TrackProblem::Converted,
+                TrackProblem::TooLarge,
+                TrackProblem::NoAlbum
+            ]
         );
         big.album = Some("A".into());
         big.size = 1;
@@ -385,29 +399,74 @@ mod tests {
 
     #[test]
     fn the_quality_is_always_shown_in_full() {
-        let flac = TrackInfo { format: "FLAC".into(), bit_depth: Some(16), sample_rate: Some(44_100), ..Default::default() };
+        let flac = TrackInfo {
+            format: "FLAC".into(),
+            bit_depth: Some(16),
+            sample_rate: Some(44_100),
+            ..Default::default()
+        };
         assert_eq!(quality_label(&flac), "FLAC · 16-bit · 44.1 kHz");
-        let hires = TrackInfo { format: "FLAC".into(), bit_depth: Some(24), sample_rate: Some(192_000), ..Default::default() };
+        let hires = TrackInfo {
+            format: "FLAC".into(),
+            bit_depth: Some(24),
+            sample_rate: Some(192_000),
+            ..Default::default()
+        };
         assert_eq!(quality_label(&hires), "FLAC · 24-bit · 192 kHz");
-        let mp3 = TrackInfo { format: "MP3".into(), bitrate: Some(320), sample_rate: Some(44_100), ..Default::default() };
+        let mp3 = TrackInfo {
+            format: "MP3".into(),
+            bitrate: Some(320),
+            sample_rate: Some(44_100),
+            ..Default::default()
+        };
         assert_eq!(quality_label(&mp3), "MP3 · 320 kbps");
-        let opus = TrackInfo { format: "Opus".into(), bitrate: Some(128), bit_depth: Some(16), ..Default::default() };
+        let opus = TrackInfo {
+            format: "Opus".into(),
+            bitrate: Some(128),
+            bit_depth: Some(16),
+            ..Default::default()
+        };
         assert_eq!(quality_label(&opus), "Opus · 128 kbps");
-        let unknown_rate = TrackInfo { format: "AAC".into(), sample_rate: Some(44_100), ..Default::default() };
+        let unknown_rate = TrackInfo {
+            format: "AAC".into(),
+            sample_rate: Some(44_100),
+            ..Default::default()
+        };
         assert_eq!(quality_label(&unknown_rate), "AAC · 44.1 kHz");
-        let nothing = TrackInfo { format: "MP3".into(), ..Default::default() };
+        let nothing = TrackInfo {
+            format: "MP3".into(),
+            ..Default::default()
+        };
         assert_eq!(quality_label(&nothing), "MP3");
         assert_eq!(quality_label(&TrackInfo::default()), "Audio");
     }
 
     #[test]
     fn music_extensions_are_folder_syncs() {
-        for name in ["/a/b.FLAC", "b.m4a", "b.m4b", "b.mp4", "b.opus", "b.ogg", "b.oga", "b.wv", "b.wav", "b.aif", "b.aiff", "b.aifc", "b.afc", "b.mp3"] {
+        for name in [
+            "/a/b.FLAC",
+            "b.m4a",
+            "b.m4b",
+            "b.mp4",
+            "b.opus",
+            "b.ogg",
+            "b.oga",
+            "b.wv",
+            "b.wav",
+            "b.aif",
+            "b.aiff",
+            "b.aifc",
+            "b.afc",
+            "b.mp3",
+        ] {
             assert!(is_music(Path::new(name)), "{name}");
         }
         assert!(!is_music(Path::new("._b.flac")));
         assert!(!is_music(Path::new("cover.jpg")));
-        assert!(!is_music(Path::new("b.aac")), "Folder Sync does not import .aac");
+        assert!(
+            !is_music(Path::new("b.aac")),
+            "Folder Sync does not import .aac"
+        );
         assert!(!is_music(Path::new("b.ape")));
     }
 }

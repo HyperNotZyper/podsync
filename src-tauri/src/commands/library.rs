@@ -2,7 +2,10 @@
 
 use crate::state::{blocking, lock, log, AppState};
 use podsync_core::fixes;
-use podsync_core::library::{mark_on_ipod, scan_ipod as core_scan_ipod, scan_sources as core_scan_sources, Library, ScanProgress};
+use podsync_core::library::{
+    mark_on_ipod, scan_ipod as core_scan_ipod, scan_sources as core_scan_sources, Library,
+    ScanProgress,
+};
 use std::path::PathBuf;
 use std::time::Instant;
 use tauri::ipc::Channel;
@@ -15,7 +18,11 @@ fn summary(lib: &Library, started: Instant) -> String {
         lib.track_count,
         lib.cached,
         started.elapsed().as_secs_f32(),
-        if lib.errors.is_empty() { String::new() } else { format!(", {} unreadable files", lib.errors.len()) }
+        if lib.errors.is_empty() {
+            String::new()
+        } else {
+            format!(", {} unreadable files", lib.errors.len())
+        }
     )
 }
 
@@ -28,7 +35,11 @@ pub async fn find_music_folders() -> Result<Vec<podsync_core::discover::Candidat
 /// Scans the music folders (all together) and marks what is already on the iPod. The folders are
 /// remembered; `None` rescans the remembered ones.
 #[tauri::command]
-pub async fn scan_source(app: AppHandle, roots: Option<Vec<PathBuf>>, on_progress: Channel<ScanProgress>) -> Result<Library, String> {
+pub async fn scan_source(
+    app: AppHandle,
+    roots: Option<Vec<PathBuf>>,
+    on_progress: Channel<ScanProgress>,
+) -> Result<Library, String> {
     blocking(move || {
         let state = app.state::<AppState>();
         let roots = match roots {
@@ -61,10 +72,19 @@ pub async fn scan_source(app: AppHandle, roots: Option<Vec<PathBuf>>, on_progres
             lib
         };
         for missing in &lib.missing {
-            log(&app, format!("{} is not there right now (is the drive plugged in?).", missing.display()));
+            log(
+                &app,
+                format!(
+                    "{} is not there right now (is the drive plugged in?).",
+                    missing.display()
+                ),
+            );
         }
         for e in &lib.errors {
-            log(&app, format!("Could not read {}: {}", e.path.display(), e.message));
+            log(
+                &app,
+                format!("Could not read {}: {}", e.path.display(), e.message),
+            );
         }
         if let Some(ipod) = lock(&state.ipod)?.as_ref() {
             mark_on_ipod(&mut lib.albums, ipod);
@@ -78,7 +98,11 @@ pub async fn scan_source(app: AppHandle, roots: Option<Vec<PathBuf>>, on_progres
 
 /// Scans /Music on the iPod.
 #[tauri::command]
-pub async fn scan_ipod(app: AppHandle, root: PathBuf, on_progress: Channel<ScanProgress>) -> Result<Library, String> {
+pub async fn scan_ipod(
+    app: AppHandle,
+    root: PathBuf,
+    on_progress: Channel<ScanProgress>,
+) -> Result<Library, String> {
     blocking(move || {
         let state = app.state::<AppState>();
         log(&app, format!("Scanning the iPod at {}…", root.display()));
@@ -113,11 +137,25 @@ pub fn source_library(app: AppHandle) -> Result<Option<Library>, String> {
 pub async fn remove_ipod_album(app: AppHandle, album_id: String) -> Result<usize, String> {
     blocking(move || {
         let state = app.state::<AppState>();
-        let _writing = state.writing.try_lock().map_err(|_| "Another task is still running.")?;
+        let _writing = state
+            .writing
+            .try_lock()
+            .map_err(|_| "Another task is still running.")?;
         let lib = lock(&state.ipod)?.clone().ok_or("Scan the iPod first.")?;
-        let album = lib.albums.iter().find(|a| a.id == album_id).ok_or("That album is no longer on the iPod.")?;
+        let album = lib
+            .albums
+            .iter()
+            .find(|a| a.id == album_id)
+            .ok_or("That album is no longer on the iPod.")?;
         let removed = fixes::remove_album(&lib.root, album)?;
-        log(&app, format!("Removed {removed} files of \"{}\" from /Music/{}.", album.title, album.folder.clone().unwrap_or_default()));
+        log(
+            &app,
+            format!(
+                "Removed {removed} files of \"{}\" from /Music/{}.",
+                album.title,
+                album.folder.clone().unwrap_or_default()
+            ),
+        );
         Ok(removed)
     })
     .await
@@ -133,16 +171,30 @@ pub async fn set_ipod_cover(
 ) -> Result<bool, String> {
     blocking(move || {
         let state = app.state::<AppState>();
-        let _writing = state.writing.try_lock().map_err(|_| "Another task is still running.")?;
+        let _writing = state
+            .writing
+            .try_lock()
+            .map_err(|_| "Another task is still running.")?;
         let lib = lock(&state.ipod)?.clone().ok_or("Scan the iPod first.")?;
-        let album = lib.albums.iter().find(|a| a.id == album_id).ok_or("That album is no longer on the iPod.")?;
+        let album = lib
+            .albums
+            .iter()
+            .find(|a| a.id == album_id)
+            .ok_or("That album is no longer on the iPod.")?;
         let written = fixes::set_ipod_cover(album, source.clone(), replace)?;
         log(
             &app,
             if written {
-                format!("Wrote the cover of /Music/{} from {}.", album.folder.clone().unwrap_or_default(), source.describe())
+                format!(
+                    "Wrote the cover of /Music/{} from {}.",
+                    album.folder.clone().unwrap_or_default(),
+                    source.describe()
+                )
             } else {
-                format!("Kept the existing cover of /Music/{}.", album.folder.clone().unwrap_or_default())
+                format!(
+                    "Kept the existing cover of /Music/{}.",
+                    album.folder.clone().unwrap_or_default()
+                )
             },
         );
         Ok(written)
@@ -153,10 +205,16 @@ pub async fn set_ipod_cover(
 /// The tag changes "Fix track order" would make for an album on the iPod: the numbers in the file
 /// names. Writes nothing.
 #[tauri::command]
-pub fn plan_track_order(app: AppHandle, album_id: String) -> Result<Vec<podsync_core::trackorder::Numbering>, String> {
+pub fn plan_track_order(
+    app: AppHandle,
+    album_id: String,
+) -> Result<Vec<podsync_core::trackorder::Numbering>, String> {
     let state = app.state::<AppState>();
     let lib = lock(&state.ipod)?;
-    let album = lib.as_ref().and_then(|l| l.albums.iter().find(|a| a.id == album_id)).ok_or("That album is no longer on the iPod.")?;
+    let album = lib
+        .as_ref()
+        .and_then(|l| l.albums.iter().find(|a| a.id == album_id))
+        .ok_or("That album is no longer on the iPod.")?;
     Ok(album.order.changes(&album.tracks))
 }
 
@@ -170,18 +228,36 @@ pub async fn fix_track_order(
 ) -> Result<podsync_core::tags::TagOutcome, String> {
     blocking(move || {
         let state = app.state::<AppState>();
-        let _writing = state.writing.try_lock().map_err(|_| "Another task is still running.")?;
+        let _writing = state
+            .writing
+            .try_lock()
+            .map_err(|_| "Another task is still running.")?;
         let lib = lock(&state.ipod)?.clone().ok_or("Scan the iPod first.")?;
-        let album = lib.albums.iter().find(|a| a.id == album_id).ok_or("That album is no longer on the iPod.")?;
+        let album = lib
+            .albums
+            .iter()
+            .find(|a| a.id == album_id)
+            .ok_or("That album is no longer on the iPod.")?;
         let changes = album.order.changes(&album.tracks);
         if changes.is_empty() {
             return Err("The file names give no track numbers to write.".into());
         }
         let edits: Vec<_> = changes.iter().map(|n| (n.path.clone(), n.edit())).collect();
-        let subject = podsync_core::fixplan::subject_of_paths(album, changes.iter().map(|n| &n.path));
+        let subject =
+            podsync_core::fixplan::subject_of_paths(album, changes.iter().map(|n| &n.path));
         let description = format!("Track numbers of \"{subject}\" from the file names");
-        let outcome = super::tags::run_tags(&app, &edits, &description, Some(&lib.root), &on_progress)?;
-        log(&app, format!("Wrote track numbers from the file names for {} of {} songs of \"{}\".{}", outcome.done, outcome.total, subject, super::tags::backup_note(&outcome)));
+        let outcome =
+            super::tags::run_tags(&app, &edits, &description, Some(&lib.root), &on_progress)?;
+        log(
+            &app,
+            format!(
+                "Wrote track numbers from the file names for {} of {} songs of \"{}\".{}",
+                outcome.done,
+                outcome.total,
+                subject,
+                super::tags::backup_note(&outcome)
+            ),
+        );
         Ok(outcome)
     })
     .await
@@ -190,28 +266,54 @@ pub async fn fix_track_order(
 /// What is wrong with an album and what would fix it. Writes nothing. `side` is "ipod" for an
 /// album on the iPod or "source" for a new one.
 #[tauri::command]
-pub async fn plan_album_fixes(app: AppHandle, album_id: String, side: podsync_core::fixplan::Side) -> Result<podsync_core::fixplan::FixPlan, String> {
+pub async fn plan_album_fixes(
+    app: AppHandle,
+    album_id: String,
+    side: podsync_core::fixplan::Side,
+) -> Result<podsync_core::fixplan::FixPlan, String> {
     blocking(move || {
         let state = app.state::<AppState>();
         let ipod = lock(&state.ipod)?.clone();
         let source = lock(&state.source)?.clone();
         let (lib, root) = match side {
-            podsync_core::fixplan::Side::Ipod => (ipod.as_ref(), ipod.as_ref().map(|l| l.root.clone())),
-            podsync_core::fixplan::Side::Source => (source.as_ref(), ipod.as_ref().map(|l| l.root.clone())),
+            podsync_core::fixplan::Side::Ipod => {
+                (ipod.as_ref(), ipod.as_ref().map(|l| l.root.clone()))
+            }
+            podsync_core::fixplan::Side::Source => {
+                (source.as_ref(), ipod.as_ref().map(|l| l.root.clone()))
+            }
         };
-        let album = lib.and_then(|l| l.albums.iter().find(|a| a.id == album_id)).ok_or("That album is no longer in the library; press Refresh.")?;
-        let installed = root.as_ref().filter(|r| r.join("Reprise/Extensions").is_dir()).map(|r| podsync_core::checks::installed_extensions(r));
+        let album = lib
+            .and_then(|l| l.albums.iter().find(|a| a.id == album_id))
+            .ok_or("That album is no longer in the library; press Refresh.")?;
+        let installed = root
+            .as_ref()
+            .filter(|r| r.join("Reprise/Extensions").is_dir())
+            .map(|r| podsync_core::checks::installed_extensions(r));
         let source_cover = music_folder_cover(source.as_ref(), album);
-        Ok(podsync_core::fixplan::plan_fixes(album, side, root.as_deref(), installed.as_ref(), source_cover.as_deref()))
+        Ok(podsync_core::fixplan::plan_fixes(
+            album,
+            side,
+            root.as_deref(),
+            installed.as_ref(),
+            source_cover.as_deref(),
+        ))
     })
     .await
 }
 
 /// The cover.jpg the music folder has for the same album (same artist and title), for an
 /// iPod copy that has none.
-fn music_folder_cover(source: Option<&podsync_core::library::Library>, album: &podsync_core::library::Album) -> Option<std::path::PathBuf> {
+fn music_folder_cover(
+    source: Option<&podsync_core::library::Library>,
+    album: &podsync_core::library::Album,
+) -> Option<std::path::PathBuf> {
     let same = |a: &str, b: &str| a.trim().to_lowercase() == b.trim().to_lowercase();
-    source?.albums.iter().find(|a| same(&a.title, &album.title) && same(&a.artist, &album.artist)).and_then(|a| a.cover_file.clone())
+    source?
+        .albums
+        .iter()
+        .find(|a| same(&a.title, &album.title) && same(&a.artist, &album.artist))
+        .and_then(|a| a.cover_file.clone())
 }
 
 /// Carries out the fixes the user ticked for an album on the iPod. Progress goes to
@@ -225,20 +327,55 @@ pub async fn apply_album_fixes(
 ) -> Result<podsync_core::fixplan::FixReport, String> {
     blocking(move || {
         let state = app.state::<AppState>();
-        let _writing = state.writing.try_lock().map_err(|_| "Another task is still running.")?;
+        let _writing = state
+            .writing
+            .try_lock()
+            .map_err(|_| "Another task is still running.")?;
         let lib = lock(&state.ipod)?.clone().ok_or("Scan the iPod first.")?;
         if podsync_core::device::inspect_path(&lib.root)?.read_only {
             return Err("The iPod is mounted read-only; PodSync cannot write to it.".into());
         }
-        let album = lib.albums.iter().find(|a| a.id == album_id).ok_or("That album is no longer on the iPod.")?;
-        let installed = lib.root.join("Reprise/Extensions").is_dir().then(|| podsync_core::checks::installed_extensions(&lib.root));
+        let album = lib
+            .albums
+            .iter()
+            .find(|a| a.id == album_id)
+            .ok_or("That album is no longer on the iPod.")?;
+        let installed = lib
+            .root
+            .join("Reprise/Extensions")
+            .is_dir()
+            .then(|| podsync_core::checks::installed_extensions(&lib.root));
         let source_cover = music_folder_cover(lock(&state.source)?.as_ref(), album);
-        let plan = podsync_core::fixplan::plan_fixes(album, podsync_core::fixplan::Side::Ipod, Some(&lib.root), installed.as_ref(), source_cover.as_deref());
-        state.cancel.store(false, std::sync::atomic::Ordering::Relaxed);
-        log(&app, format!("Fixing \"{}\": {} chosen.", podsync_core::fixplan::subject_for_choices(album, &plan, &choices), choices.len()));
-        let report = podsync_core::fixplan::apply_fixes(&lib.root, album, &plan, &choices, &state.paths.tag_backups_dir(), &state.cancel, &mut |l| log(&app, l), &mut |p| {
-            let _ = on_progress.send(p);
-        })?;
+        let plan = podsync_core::fixplan::plan_fixes(
+            album,
+            podsync_core::fixplan::Side::Ipod,
+            Some(&lib.root),
+            installed.as_ref(),
+            source_cover.as_deref(),
+        );
+        state
+            .cancel
+            .store(false, std::sync::atomic::Ordering::Relaxed);
+        log(
+            &app,
+            format!(
+                "Fixing \"{}\": {} chosen.",
+                podsync_core::fixplan::subject_for_choices(album, &plan, &choices),
+                choices.len()
+            ),
+        );
+        let report = podsync_core::fixplan::apply_fixes(
+            &lib.root,
+            album,
+            &plan,
+            &choices,
+            &state.paths.tag_backups_dir(),
+            &state.cancel,
+            &mut |l| log(&app, l),
+            &mut |p| {
+                let _ = on_progress.send(p);
+            },
+        )?;
         let mut cache = lock(&state.cache)?;
         for t in &album.tracks {
             cache.forget(&t.path);

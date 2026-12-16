@@ -31,21 +31,42 @@ impl Default for Tracker {
 
 impl Tracker {
     pub fn new() -> Self {
-        Self { started: Instant::now(), samples: VecDeque::new(), smoothed: None, items_done: 0 }
+        Self {
+            started: Instant::now(),
+            samples: VecDeque::new(),
+            smoothed: None,
+            items_done: 0,
+        }
     }
 
     /// The estimate in seconds, now. `items_done` is the number of files finished.
     pub fn tick(&mut self, bytes_done: u64, bytes_total: u64, items_done: usize) -> Option<u64> {
-        self.update(self.started.elapsed().as_secs_f64(), bytes_done, bytes_total, items_done)
+        self.update(
+            self.started.elapsed().as_secs_f64(),
+            bytes_done,
+            bytes_total,
+            items_done,
+        )
     }
 
     /// Like [`Tracker::tick`] with the time given, so a test can simulate any speed.
-    pub fn update(&mut self, now: f64, bytes_done: u64, bytes_total: u64, items_done: usize) -> Option<u64> {
+    pub fn update(
+        &mut self,
+        now: f64,
+        bytes_done: u64,
+        bytes_total: u64,
+        items_done: usize,
+    ) -> Option<u64> {
         self.items_done = self.items_done.max(items_done);
-        if self.samples.back().is_none_or(|&(t, b)| now > t && bytes_done >= b) {
+        if self
+            .samples
+            .back()
+            .is_none_or(|&(t, b)| now > t && bytes_done >= b)
+        {
             self.samples.push_back((now, bytes_done));
         }
-        while self.samples.len() > 2 && self.samples.front().is_some_and(|&(t, _)| now - t > WINDOW) {
+        while self.samples.len() > 2 && self.samples.front().is_some_and(|&(t, _)| now - t > WINDOW)
+        {
             self.samples.pop_front();
         }
         let (&(t0, b0), &(t1, b1)) = (self.samples.front()?, self.samples.back()?);
@@ -75,7 +96,14 @@ mod tests {
         let mut t = Tracker::new();
         let per_file = total / files;
         (1..=files)
-            .map(|i| t.update(i as f64 * per_file as f64 / speed, i * per_file, total, i as usize))
+            .map(|i| {
+                t.update(
+                    i as f64 * per_file as f64 / speed,
+                    i * per_file,
+                    total,
+                    i as usize,
+                )
+            })
             .collect()
     }
 
@@ -120,11 +148,17 @@ mod tests {
         let after = shown[15];
         assert!(after > before, "{before} -> {after}");
         let true_left = (total - 160_000_000) as f64 / 5e6;
-        assert!((after as f64) < true_left, "{after} should still lag behind {true_left}");
+        assert!(
+            (after as f64) < true_left,
+            "{after} should still lag behind {true_left}"
+        );
         // And it ends up close to the truth.
         let last = *shown.last().unwrap();
         let true_last = (total - 300_000_000) as f64 / 5e6;
-        assert!((last as f64 - true_last).abs() / true_last < 0.1, "{last} vs {true_last}");
+        assert!(
+            (last as f64 - true_last).abs() / true_last < 0.1,
+            "{last} vs {true_last}"
+        );
     }
 
     #[test]

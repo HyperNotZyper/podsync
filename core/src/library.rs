@@ -2,8 +2,8 @@
 
 use crate::cache::ScanCache;
 use crate::cover;
-use crate::playback;
 use crate::media::{is_music, track_problems, TrackInfo, TrackProblem};
+use crate::playback;
 use crate::sanitize::UNKNOWN_ALBUM;
 use crate::trackorder::{self, Order};
 use serde::{Deserialize, Serialize};
@@ -230,7 +230,12 @@ fn build_album(id: String, mut tracks: Vec<TrackInfo>, ipod_folder: Option<Strin
                 t.name_disc = n.disc;
             }
         }
-        tracks.sort_by_key(|t| (t.name_disc.or(t.disc).unwrap_or(0), t.name_track.unwrap_or(0)));
+        tracks.sort_by_key(|t| {
+            (
+                t.name_disc.or(t.disc).unwrap_or(0),
+                t.name_track.unwrap_or(0),
+            )
+        });
     }
     let dirs: BTreeSet<PathBuf> = tracks
         .iter()
@@ -246,7 +251,10 @@ fn build_album(id: String, mut tracks: Vec<TrackInfo>, ipod_folder: Option<Strin
         counts.into_iter().max_by_key(|(_, n)| *n).map(|(v, _)| v)
     };
     let album_tag = most_common(tracks.iter().map(|t| t.album.clone()).collect());
-    let album_artists: BTreeSet<_> = tracks.iter().filter_map(|t| t.album_artist.clone()).collect();
+    let album_artists: BTreeSet<_> = tracks
+        .iter()
+        .filter_map(|t| t.album_artist.clone())
+        .collect();
     let artists: BTreeSet<_> = tracks.iter().filter_map(|t| t.artist.clone()).collect();
     let compilation = !tracks.is_empty() && tracks.iter().all(|t| t.compilation);
     let artist = if album_artists.len() == 1 {
@@ -269,7 +277,9 @@ fn build_album(id: String, mut tracks: Vec<TrackInfo>, ipod_folder: Option<Strin
     let formats: BTreeSet<String> = tracks.iter().map(|t| t.format.clone()).collect();
     let mut album = Album {
         id,
-        title: album_tag.clone().unwrap_or_else(|| UNKNOWN_ALBUM.to_string()),
+        title: album_tag
+            .clone()
+            .unwrap_or_else(|| UNKNOWN_ALBUM.to_string()),
         album_tag,
         artist,
         compilation,
@@ -437,7 +447,8 @@ pub fn album_issues(album: &Album) -> Vec<Issue> {
             issues.push(Issue {
                 kind: IssueKind::NoCover,
                 severity: Severity::Notice,
-                message: "No cover.jpg in this folder. PodSync can make one from the tracks.".into(),
+                message: "No cover.jpg in this folder. PodSync can make one from the tracks."
+                    .into(),
                 tracks: Vec::new(),
             });
         }
@@ -479,9 +490,16 @@ pub fn group_source(tracks: Vec<TrackInfo>) -> Vec<Album> {
         }
         if by_artist.len() == 1 && untagged.is_empty() && !album.is_empty() {
             let (artist, tracks) = by_artist.into_iter().next().unwrap_or_default();
-            groups.entry((album, artist, true)).or_default().extend(tracks);
+            groups
+                .entry((album, artist, true))
+                .or_default()
+                .extend(tracks);
         } else if by_artist.len() <= 1 {
-            let all = by_artist.into_values().flatten().chain(untagged).collect::<Vec<_>>();
+            let all = by_artist
+                .into_values()
+                .flatten()
+                .chain(untagged)
+                .collect::<Vec<_>>();
             groups.entry((album, dir, false)).or_default().extend(all);
         } else {
             // The tracks without an album artist join the biggest group.
@@ -504,7 +522,11 @@ pub fn group_source(tracks: Vec<TrackInfo>) -> Vec<Album> {
     groups
         .into_iter()
         .map(|((album, key, _), tracks)| {
-            build_album(format!("src-{}", short_hash(&format!("{album}\0{key}"))), tracks, None)
+            build_album(
+                format!("src-{}", short_hash(&format!("{album}\0{key}"))),
+                tracks,
+                None,
+            )
         })
         .collect()
 }
@@ -526,7 +548,8 @@ pub fn scan_sources(
     progress: &mut dyn FnMut(ScanProgress),
 ) -> Library {
     let roots = crate::discover::without_nested(roots);
-    let (present, missing): (Vec<PathBuf>, Vec<PathBuf>) = roots.iter().cloned().partition(|r| r.is_dir());
+    let (present, missing): (Vec<PathBuf>, Vec<PathBuf>) =
+        roots.iter().cloned().partition(|r| r.is_dir());
     let mut files: Vec<PathBuf> = present.iter().flat_map(|r| music_files(r)).collect();
     files.sort();
     files.dedup();
@@ -534,7 +557,11 @@ pub fn scan_sources(
     let (tracks, errors) = read_all(&files, cache, progress);
     let albums = group_source(tracks);
     let mut library = finish(
-        present.first().or(roots.first()).map(PathBuf::as_path).unwrap_or(Path::new("")),
+        present
+            .first()
+            .or(roots.first())
+            .map(PathBuf::as_path)
+            .unwrap_or(Path::new("")),
         albums,
         Vec::new(),
         errors,
@@ -594,9 +621,8 @@ fn finish(
     cached: usize,
 ) -> Library {
     let mut albums = albums;
-    albums.sort_by(|a, b| {
-        (norm(&a.artist), norm(&a.title)).cmp(&(norm(&b.artist), norm(&b.title)))
-    });
+    albums
+        .sort_by(|a, b| (norm(&a.artist), norm(&a.title)).cmp(&(norm(&b.artist), norm(&b.title))));
     let tracks: Vec<&TrackInfo> = albums
         .iter()
         .flat_map(|a| a.tracks.iter())
@@ -652,15 +678,21 @@ impl SongIndex {
         let tracks = ipod
             .albums
             .iter()
-            .flat_map(|a| a.tracks.iter().map(move |t| (t, a.folder.clone().unwrap_or_default())))
+            .flat_map(|a| {
+                a.tracks
+                    .iter()
+                    .map(move |t| (t, a.folder.clone().unwrap_or_default()))
+            })
             .chain(ipod.loose.iter().map(|t| (t, String::new())));
         for (t, folder) in tracks {
-            index.exact.insert(song_key(t), (folder.clone(), t.path.clone()));
             index
-                .loose
-                .entry(loose_key(t))
-                .or_default()
-                .push((t.duration_ms, folder, t.path.clone()));
+                .exact
+                .insert(song_key(t), (folder.clone(), t.path.clone()));
+            index.loose.entry(loose_key(t)).or_default().push((
+                t.duration_ms,
+                folder,
+                t.path.clone(),
+            ));
         }
         index
     }
@@ -673,16 +705,20 @@ impl SongIndex {
                     .map(|(_, f, p)| (f.clone(), p.clone()))
             })
         };
-        self.exact.get(&song_key(t)).cloned().or_else(|| near(&loose_key(t))).or_else(|| {
-            // A hi-res WAV or AIFF may be on the iPod as the FLAC copy PodSync made of it.
-            if matches!(t.format.as_str(), "WAV" | "AIFF") {
-                let mut key = loose_key(t);
-                key.2 = "FLAC".into();
-                near(&key)
-            } else {
-                None
-            }
-        })
+        self.exact
+            .get(&song_key(t))
+            .cloned()
+            .or_else(|| near(&loose_key(t)))
+            .or_else(|| {
+                // A hi-res WAV or AIFF may be on the iPod as the FLAC copy PodSync made of it.
+                if matches!(t.format.as_str(), "WAV" | "AIFF") {
+                    let mut key = loose_key(t);
+                    key.2 = "FLAC".into();
+                    near(&key)
+                } else {
+                    None
+                }
+            })
     }
 
     /// The folder (under /Music on an iPod) holding this song, if indexed.

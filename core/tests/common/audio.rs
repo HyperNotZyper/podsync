@@ -13,7 +13,11 @@ pub fn sine(rate: u32, bits: u8, channels: u8, seconds: f64, freqs: &[f64]) -> V
     for n in 0..frames {
         for c in 0..channels as usize {
             let f = freqs[c % freqs.len()];
-            let v = if f == 0.0 { 0.0 } else { 0.5 * (2.0 * std::f64::consts::PI * f * n as f64 / rate as f64).sin() };
+            let v = if f == 0.0 {
+                0.0
+            } else {
+                0.5 * (2.0 * std::f64::consts::PI * f * n as f64 / rate as f64).sin()
+            };
             out.push((v * scale).round() as i32);
         }
     }
@@ -40,7 +44,9 @@ pub fn wav(path: &Path, rate: u32, bits: u8, channels: u8, samples: &[i32]) -> P
         b.extend(22u16.to_le_bytes());
         b.extend((bits as u16).to_le_bytes());
         b.extend(0u32.to_le_bytes()); // channel mask
-        b.extend([1, 0, 0, 0, 0, 0, 0x10, 0, 0x80, 0, 0, 0xaa, 0, 0x38, 0x9b, 0x71]); // PCM
+        b.extend([
+            1, 0, 0, 0, 0, 0, 0x10, 0, 0x80, 0, 0, 0xaa, 0, 0x38, 0x9b, 0x71,
+        ]); // PCM
     }
     b.extend(b"data");
     b.extend((data_len as u32).to_le_bytes());
@@ -53,11 +59,26 @@ pub fn wav(path: &Path, rate: u32, bits: u8, channels: u8, samples: &[i32]) -> P
 }
 
 /// A FLAC file of real audio, made with flacenc.
-pub fn flac(path: &Path, rate: u32, bits: u8, channels: u8, samples: &[i32], block: usize) -> PathBuf {
+pub fn flac(
+    path: &Path,
+    rate: u32,
+    bits: u8,
+    channels: u8,
+    samples: &[i32],
+    block: usize,
+) -> PathBuf {
     let config = flacenc::config::Encoder::default().into_verified().unwrap();
-    let source = flacenc::source::MemSource::from_samples(samples, channels as usize, bits as usize, rate as usize);
+    let source = flacenc::source::MemSource::from_samples(
+        samples,
+        channels as usize,
+        bits as usize,
+        rate as usize,
+    );
     let mut stream = flacenc::encode_with_fixed_block_size(&config, source, block).unwrap();
-    stream.stream_info_mut().set_block_sizes(block, block).unwrap();
+    stream
+        .stream_info_mut()
+        .set_block_sizes(block, block)
+        .unwrap();
     let mut sink = flacenc::bitsink::ByteSink::new();
     stream.write(&mut sink).unwrap();
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();

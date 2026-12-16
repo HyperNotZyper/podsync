@@ -30,7 +30,8 @@ pub fn start_devices(app: AppHandle) {
                 stamp = now;
                 mount_connected(&app, &mut tried);
             }
-            let mut roots: Vec<PathBuf> = device::find_ipods().into_iter().map(|m| m.root).collect();
+            let mut roots: Vec<PathBuf> =
+                device::find_ipods().into_iter().map(|m| m.root).collect();
             roots.sort();
             if roots != known {
                 let added: Vec<_> = roots.iter().filter(|r| !known.contains(r)).collect();
@@ -68,12 +69,24 @@ fn mount_connected(app: &AppHandle, tried: &mut Vec<String>) {
         if lock(&state.ejected).is_ok_and(|e| e.contains(&item.device)) {
             continue;
         }
-        log(app, format!("An iPod is connected but not mounted ({}); mounting it…", item.device));
+        log(
+            app,
+            format!(
+                "An iPod is connected but not mounted ({}); mounting it…",
+                item.device
+            ),
+        );
         match device::mount(&item.device) {
             Ok(at) => log(app, format!("Mounted the iPod at {}.", at.display())),
             Err(message) => {
                 log(app, &message);
-                let _ = app.emit("mount-failed", MountProblem { device: item.device, message });
+                let _ = app.emit(
+                    "mount-failed",
+                    MountProblem {
+                        device: item.device,
+                        message,
+                    },
+                );
             }
         }
     }
@@ -82,20 +95,25 @@ fn mount_connected(app: &AppHandle, tried: &mut Vec<String>) {
 fn music_event(kind: &EventKind, paths: &[PathBuf]) -> bool {
     let relevant = matches!(
         kind,
-        EventKind::Create(_) | EventKind::Remove(_) | EventKind::Modify(notify::event::ModifyKind::Name(_))
+        EventKind::Create(_)
+            | EventKind::Remove(_)
+            | EventKind::Modify(notify::event::ModifyKind::Name(_))
             | EventKind::Modify(notify::event::ModifyKind::Data(_))
     );
     // Folders count too (a new album appears as a folder first), but not hidden ones.
     relevant
         && paths.iter().any(|p| {
-            !p.components().any(|c| c.as_os_str().to_string_lossy().starts_with('.'))
+            !p.components()
+                .any(|c| c.as_os_str().to_string_lossy().starts_with('.'))
                 && (podsync_core::media::is_music(p) || p.extension().is_none())
         })
 }
 
 fn wanted_folders(app: &AppHandle) -> Vec<PathBuf> {
     let state = app.state::<AppState>();
-    let dirs = lock(&state.settings).map(|s| s.source_dirs.clone()).unwrap_or_default();
+    let dirs = lock(&state.settings)
+        .map(|s| s.source_dirs.clone())
+        .unwrap_or_default();
     podsync_core::discover::without_nested(&dirs)
 }
 
@@ -111,28 +129,42 @@ pub fn start_sources(app: AppHandle) {
         let mut paused = false;
         loop {
             // Folders that exist right now; a change in this list rebuilds the watcher.
-            let present: Vec<PathBuf> = wanted_folders(&app).into_iter().filter(|p| Path::new(p).is_dir()).collect();
+            let present: Vec<PathBuf> = wanted_folders(&app)
+                .into_iter()
+                .filter(|p| Path::new(p).is_dir())
+                .collect();
             if present != watching {
                 let returned = present.iter().any(|p| !watching.contains(p));
                 watcher = None;
                 if !present.is_empty() {
                     let sender = tx.clone();
-                    match notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
-                        if let Ok(event) = event {
-                            if music_event(&event.kind, &event.paths) {
-                                let _ = sender.send(());
+                    match notify::recommended_watcher(
+                        move |event: notify::Result<notify::Event>| {
+                            if let Ok(event) = event {
+                                if music_event(&event.kind, &event.paths) {
+                                    let _ = sender.send(());
+                                }
                             }
-                        }
-                    }) {
+                        },
+                    ) {
                         Ok(mut w) => {
                             for folder in &present {
                                 if let Err(e) = w.watch(folder, RecursiveMode::Recursive) {
-                                    log(&app, format!("Cannot watch {} for new music: {e}", folder.display()));
+                                    log(
+                                        &app,
+                                        format!(
+                                            "Cannot watch {} for new music: {e}",
+                                            folder.display()
+                                        ),
+                                    );
                                 }
                             }
                             watcher = Some(w);
                         }
-                        Err(e) => log(&app, format!("Cannot watch the music folders for changes: {e}")),
+                        Err(e) => log(
+                            &app,
+                            format!("Cannot watch the music folders for changes: {e}"),
+                        ),
                     }
                 }
                 // A folder that came back may have changed while it was away.
@@ -154,7 +186,10 @@ pub fn start_sources(app: AppHandle) {
                     let _ = app.emit("sources-changed", ());
                 } else if !paused {
                     paused = true;
-                    log(&app, "The music folders changed; PodSync looks when you come back to it.");
+                    log(
+                        &app,
+                        "The music folders changed; PodSync looks when you come back to it.",
+                    );
                 }
             }
             if focused {

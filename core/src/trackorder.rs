@@ -74,7 +74,10 @@ pub fn parse_file_name(file_name: &str) -> Option<Parsed> {
     if first.len() <= 2 {
         if let Some(after) = rest.strip_prefix('-') {
             let t = digits(after);
-            if !t.is_empty() && t.len() <= 3 && after[t.len()..].chars().next().is_none_or(is_separator) {
+            if !t.is_empty()
+                && t.len() <= 3
+                && after[t.len()..].chars().next().is_none_or(is_separator)
+            {
                 return Some(Parsed {
                     disc: first.parse().ok(),
                     track: t.parse().ok()?,
@@ -89,7 +92,11 @@ pub fn parse_file_name(file_name: &str) -> Option<Parsed> {
         Some(c) if is_separator(c) => {}
         Some(_) => return None,
     }
-    Some(Parsed { disc: None, track: first.parse().ok()?, text: first.to_string() })
+    Some(Parsed {
+        disc: None,
+        track: first.parse().ok()?,
+        text: first.to_string(),
+    })
 }
 
 /// One file whose tags would change.
@@ -117,8 +124,14 @@ impl Numbering {
     /// "Track number from file name: 001 → 1" (with the disc when it is set too).
     pub fn describe(&self) -> String {
         match self.disc {
-            Some(d) => format!("Track number from file name: {} → disc {d}, track {}", self.from, self.track),
-            None => format!("Track number from file name: {} → {}", self.from, self.track),
+            Some(d) => format!(
+                "Track number from file name: {} → disc {d}, track {}",
+                self.from, self.track
+            ),
+            None => format!(
+                "Track number from file name: {} → {}",
+                self.from, self.track
+            ),
         }
     }
 }
@@ -158,8 +171,13 @@ pub fn check(tracks: &[TrackInfo]) -> Order {
     if tracks.len() < 2 || tags_are_fine(tracks) {
         return Order::Fine;
     }
-    let unclear = |reason: &str| Order::Unclear { reason: reason.into() };
-    let parsed: Vec<Option<Parsed>> = tracks.iter().map(|t| parse_file_name(&t.file_name)).collect();
+    let unclear = |reason: &str| Order::Unclear {
+        reason: reason.into(),
+    };
+    let parsed: Vec<Option<Parsed>> = tracks
+        .iter()
+        .map(|t| parse_file_name(&t.file_name))
+        .collect();
     if parsed.iter().any(Option::is_none) {
         return unclear("not every file name starts with a track number");
     }
@@ -169,7 +187,9 @@ pub fn check(tracks: &[TrackInfo]) -> Order {
     }
     let with_disc = parsed.iter().filter(|p| p.disc.is_some()).count();
     if with_disc != 0 && with_disc != parsed.len() {
-        return unclear("some file names give a disc and a track number and some only a track number");
+        return unclear(
+            "some file names give a disc and a track number and some only a track number",
+        );
     }
     // The disc of each song: from its name, else from its DISCNUMBER tag, else none.
     let mut rows: Vec<(u32, &TrackInfo, &Parsed)> = tracks
@@ -266,7 +286,10 @@ mod tests {
         assert_eq!(parse("CD2 05 Intro.flac"), Some((Some(2), 5)));
         assert_eq!(parse("cd1_12_Song.flac"), Some((Some(1), 12)));
         assert_eq!(parse("Disc 2 - 05 - Song.flac"), Some((Some(2), 5)));
-        assert_eq!(parse_file_name("001_DEMON'S_SHOT.flac").unwrap().text, "001");
+        assert_eq!(
+            parse_file_name("001_DEMON'S_SHOT.flac").unwrap().text,
+            "001"
+        );
         assert_eq!(parse_file_name("1-03 Intro.flac").unwrap().text, "1-03");
     }
 
@@ -297,30 +320,56 @@ mod tests {
         let mut tracks: Vec<_> = names.iter().rev().map(|n| track(n, None, None)).collect();
         tracks.swap(2, 5);
         let order = check(&tracks);
-        let Order::FromNames { numbers } = &order else { panic!("{order:?}") };
+        let Order::FromNames { numbers } = &order else {
+            panic!("{order:?}")
+        };
         assert_eq!(numbers.len(), 10);
         assert_eq!(numbers[0].file_name, "001_DEMON'S_SHOT.flac");
-        assert_eq!(numbers[0].describe(), "Track number from file name: 001 → 1");
+        assert_eq!(
+            numbers[0].describe(),
+            "Track number from file name: 001 → 1"
+        );
         assert_eq!(numbers[9].file_name, "010_MAD_WAKE.flac");
-        assert_eq!(numbers[9].describe(), "Track number from file name: 010 → 10");
+        assert_eq!(
+            numbers[9].describe(),
+            "Track number from file name: 010 → 10"
+        );
         assert_eq!(numbers[0].edit().track.as_deref(), Some("1"));
-        assert_eq!(numbers[0].edit().disc, None, "no disc in the name, so the disc tag is left alone");
+        assert_eq!(
+            numbers[0].edit().disc,
+            None,
+            "no disc in the name, so the disc tag is left alone"
+        );
         assert_eq!(order.changes(&tracks).len(), 10);
     }
 
     #[test]
     fn duplicate_tags_are_replaced_and_correct_ones_are_left_alone() {
         // Every song says track 1.
-        let tracks = vec![track("01 A.flac", Some(1), None), track("02 B.flac", Some(1), None), track("03 C.flac", Some(1), None)];
+        let tracks = vec![
+            track("01 A.flac", Some(1), None),
+            track("02 B.flac", Some(1), None),
+            track("03 C.flac", Some(1), None),
+        ];
         let order = check(&tracks);
         assert!(matches!(order, Order::FromNames { .. }));
         let changes = order.changes(&tracks);
-        assert_eq!(changes.iter().map(|c| c.track).collect::<Vec<_>>(), vec![2, 3], "the first already says 1");
+        assert_eq!(
+            changes.iter().map(|c| c.track).collect::<Vec<_>>(),
+            vec![2, 3],
+            "the first already says 1"
+        );
         // Good tags: nothing to do, whatever the names say.
-        let fine = vec![track("x.flac", Some(2), None), track("y.flac", Some(1), None)];
+        let fine = vec![
+            track("x.flac", Some(2), None),
+            track("y.flac", Some(1), None),
+        ];
         assert_eq!(check(&fine), Order::Fine);
         // A missing number on one song is a problem too.
-        let some = vec![track("01 A.flac", Some(1), None), track("02 B.flac", None, None)];
+        let some = vec![
+            track("01 A.flac", Some(1), None),
+            track("02 B.flac", None, None),
+        ];
         assert!(matches!(check(&some), Order::FromNames { .. }));
         assert_eq!(check(&some).changes(&some).len(), 1);
     }
@@ -334,27 +383,54 @@ mod tests {
             track("2-02 D.flac", None, None),
         ];
         let order = check(&tracks);
-        let Order::FromNames { numbers } = &order else { panic!("{order:?}") };
+        let Order::FromNames { numbers } = &order else {
+            panic!("{order:?}")
+        };
         let seq: Vec<_> = numbers.iter().map(|n| (n.disc, n.track)).collect();
-        assert_eq!(seq, vec![(Some(1), 1), (Some(1), 2), (Some(2), 1), (Some(2), 2)]);
-        assert_eq!(numbers[2].describe(), "Track number from file name: 2-01 → disc 2, track 1");
+        assert_eq!(
+            seq,
+            vec![(Some(1), 1), (Some(1), 2), (Some(2), 1), (Some(2), 2)]
+        );
+        assert_eq!(
+            numbers[2].describe(),
+            "Track number from file name: 2-01 → disc 2, track 1"
+        );
         assert_eq!(numbers[2].edit().disc.as_deref(), Some("2"));
         // The same numbers on two discs that are told apart by their DISCNUMBER tags.
-        let tagged = vec![track("01 A.flac", None, Some(1)), track("01 B.flac", None, Some(2))];
+        let tagged = vec![
+            track("01 A.flac", None, Some(1)),
+            track("01 B.flac", None, Some(2)),
+        ];
         assert!(matches!(check(&tagged), Order::FromNames { .. }));
     }
 
     #[test]
     fn unclear_names_change_nothing() {
-        let no_numbers = vec![track("Intro.flac", None, None), track("Song.flac", None, None)];
+        let no_numbers = vec![
+            track("Intro.flac", None, None),
+            track("Song.flac", None, None),
+        ];
         assert!(matches!(check(&no_numbers), Order::Unclear { .. }));
-        let twice = vec![track("01 A.flac", None, None), track("01 B.flac", None, None)];
+        let twice = vec![
+            track("01 A.flac", None, None),
+            track("01 B.flac", None, None),
+        ];
         assert!(matches!(check(&twice), Order::Unclear { .. }));
-        let random = vec![track("17 A.flac", None, None), track("902 B.flac", None, None), track("5 C.flac", None, None)];
+        let random = vec![
+            track("17 A.flac", None, None),
+            track("902 B.flac", None, None),
+            track("5 C.flac", None, None),
+        ];
         assert!(matches!(check(&random), Order::Unclear { .. }));
-        let half = vec![track("01 A.flac", None, None), track("Bonus.flac", None, None)];
+        let half = vec![
+            track("01 A.flac", None, None),
+            track("Bonus.flac", None, None),
+        ];
         assert!(matches!(check(&half), Order::Unclear { .. }));
-        let mixed = vec![track("1-01 A.flac", None, None), track("02 B.flac", None, None)];
+        let mixed = vec![
+            track("1-01 A.flac", None, None),
+            track("02 B.flac", None, None),
+        ];
         assert!(matches!(check(&mixed), Order::Unclear { .. }));
         assert!(check(&no_numbers).changes(&no_numbers).is_empty());
         assert_eq!(check(&[track("only.flac", None, None)]), Order::Fine);

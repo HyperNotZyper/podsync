@@ -67,9 +67,17 @@ pub fn khz(rate: u32) -> String {
 /// 48 kHz comes down to 44.1 or 48 kHz.
 pub fn target_rate(rate: u32, save_battery: bool) -> u32 {
     let family_44 = rate.is_multiple_of(44_100);
-    let (low, high) = if family_44 { (44_100, 88_200) } else { (48_000, 96_000) };
+    let (low, high) = if family_44 {
+        (44_100, 88_200)
+    } else {
+        (48_000, 96_000)
+    };
     if save_battery {
-        if rate > 48_000 { low } else { rate }
+        if rate > 48_000 {
+            low
+        } else {
+            rate
+        }
     } else if rate > 96_000 {
         high
     } else {
@@ -90,21 +98,28 @@ fn hard_problem(p: &TrackProblem) -> bool {
 /// Whether the file is one the iPod cannot play and a conversion could fix.
 pub fn is_fixable(track: &TrackInfo) -> bool {
     can_convert(track)
-        && !track.codec_problems.contains(&TrackProblem::SampleRateTooLow)
+        && !track
+            .codec_problems
+            .contains(&TrackProblem::SampleRateTooLow)
         && track.codec_problems.iter().any(hard_problem)
 }
 
 /// What a conversion of this file would make, or None when the file needs none (or cannot be
 /// converted).
 pub fn spec_for(track: &TrackInfo, mode: Mode) -> Option<ConvertSpec> {
-    if !can_convert(track) || track.codec_problems.contains(&TrackProblem::SampleRateTooLow) {
+    if !can_convert(track)
+        || track
+            .codec_problems
+            .contains(&TrackProblem::SampleRateTooLow)
+    {
         return None;
     }
     let rate = track.sample_rate?;
     let channels = track.channels.unwrap_or(2).max(1);
     let bits = track.bit_depth.unwrap_or(24);
     let battery = mode == Mode::SaveBattery;
-    let soft = rate > 48_000 || bits > 16 || track.codec_problems.contains(&TrackProblem::Converted);
+    let soft =
+        rate > 48_000 || bits > 16 || track.codec_problems.contains(&TrackProblem::Converted);
     if !(track.codec_problems.iter().any(hard_problem) || (battery && soft)) {
         return None;
     }
@@ -120,7 +135,13 @@ pub fn spec_for(track: &TrackInfo, mode: Mode) -> Option<ConvertSpec> {
     if downmix {
         description.push_str(&format!(", {channels} channels → stereo"));
     }
-    Some(ConvertSpec { rate: out_rate, bits: out_bits, channels: out_channels, downmix, description })
+    Some(ConvertSpec {
+        rate: out_rate,
+        bits: out_bits,
+        channels: out_channels,
+        downmix,
+        description,
+    })
 }
 
 /// How big a converted copy is expected to be, from the data rate: FLAC takes about the same
@@ -129,9 +150,8 @@ pub fn estimate_size(track: &TrackInfo, spec: &ConvertSpec) -> u64 {
     let rate = track.sample_rate.unwrap_or(spec.rate).max(1) as f64;
     let bits = track.bit_depth.unwrap_or(spec.bits).max(1) as f64;
     let channels = track.channels.unwrap_or(spec.channels).max(1) as f64;
-    let ratio = (spec.rate as f64 / rate)
-        * (spec.bits as f64 / bits)
-        * (spec.channels as f64 / channels);
+    let ratio =
+        (spec.rate as f64 / rate) * (spec.bits as f64 / bits) * (spec.channels as f64 / channels);
     (track.size as f64 * ratio.min(1.0)).ceil() as u64
 }
 
@@ -152,7 +172,11 @@ fn bessel_i0(x: f64) -> f64 {
 }
 
 fn gcd(a: u64, b: u64) -> u64 {
-    if b == 0 { a } else { gcd(b, a % b) }
+    if b == 0 {
+        a
+    } else {
+        gcd(b, a % b)
+    }
 }
 
 /// A streaming rational resampler: polyphase windowed-sinc (Kaiser, about 90 dB stopband, passband
@@ -191,7 +215,11 @@ impl Resampler {
             for (k, slot) in row.iter_mut().enumerate() {
                 let tau = (half as f64 - 1.0 - k as f64) + p as f64 / l as f64;
                 let x = tau / half as f64;
-                let window = if x.abs() < 1.0 { bessel_i0(beta * (1.0 - x * x).sqrt()) / norm } else { 0.0 };
+                let window = if x.abs() < 1.0 {
+                    bessel_i0(beta * (1.0 - x * x).sqrt()) / norm
+                } else {
+                    0.0
+                };
                 let a = std::f64::consts::PI * fcn * tau;
                 let sinc = if a.abs() < 1e-12 { 1.0 } else { a.sin() / a };
                 *slot = fcn * sinc * window;
@@ -240,7 +268,11 @@ impl Resampler {
     pub fn pull(&mut self) -> Vec<Vec<f64>> {
         let taps = 2 * self.half;
         let mut out: Vec<Vec<f64>> = vec![Vec::new(); self.bufs.len()];
-        let limit = if self.finished { self.total_out() } else { u64::MAX };
+        let limit = if self.finished {
+            self.total_out()
+        } else {
+            u64::MAX
+        };
         loop {
             if self.next_out >= limit {
                 break;
@@ -262,7 +294,8 @@ impl Resampler {
             self.next_out += 1;
         }
         // Forget the input that later outputs no longer need.
-        let next_start = (self.next_out * self.m / self.l) as i64 + 1 - self.half as i64 - self.base;
+        let next_start =
+            (self.next_out * self.m / self.l) as i64 + 1 - self.half as i64 - self.base;
         if next_start > 65_536 {
             for buf in &mut self.bufs {
                 buf.drain(..next_start as usize);
@@ -286,8 +319,23 @@ pub fn downmix_weights(channels: usize) -> Vec<(f64, f64)> {
         3 => vec![(1.0, 0.0), (0.0, 1.0), (H, H)],
         4 => vec![(1.0, 0.0), (0.0, 1.0), (H, 0.0), (0.0, H)],
         5 => vec![(1.0, 0.0), (0.0, 1.0), (H, H), (H, 0.0), (0.0, H)],
-        6 => vec![(1.0, 0.0), (0.0, 1.0), (H, H), (0.0, 0.0), (H, 0.0), (0.0, H)],
-        7 => vec![(1.0, 0.0), (0.0, 1.0), (H, H), (0.0, 0.0), (0.5, 0.5), (H, 0.0), (0.0, H)],
+        6 => vec![
+            (1.0, 0.0),
+            (0.0, 1.0),
+            (H, H),
+            (0.0, 0.0),
+            (H, 0.0),
+            (0.0, H),
+        ],
+        7 => vec![
+            (1.0, 0.0),
+            (0.0, 1.0),
+            (H, H),
+            (0.0, 0.0),
+            (0.5, 0.5),
+            (H, 0.0),
+            (0.0, H),
+        ],
         8 => vec![
             (1.0, 0.0),
             (0.0, 1.0),
@@ -298,7 +346,9 @@ pub fn downmix_weights(channels: usize) -> Vec<(f64, f64)> {
             (H, 0.0),
             (0.0, H),
         ],
-        n => (0..n).map(|i| if i % 2 == 0 { (1.0, 0.0) } else { (0.0, 1.0) }).collect(),
+        n => (0..n)
+            .map(|i| if i % 2 == 0 { (1.0, 0.0) } else { (0.0, 1.0) })
+            .collect(),
     };
     let left: f64 = w.iter().map(|x| x.0).sum();
     let right: f64 = w.iter().map(|x| x.1).sum();
@@ -334,15 +384,24 @@ impl Reader {
             hint.with_extension(ext);
         }
         let format = symphonia::default::get_probe()
-            .probe(&hint, mss, FormatOptions::default(), MetadataOptions::default())
+            .probe(
+                &hint,
+                mss,
+                FormatOptions::default(),
+                MetadataOptions::default(),
+            )
             .map_err(|e| failed(&e))?;
-        let track = format.default_track(TrackType::Audio).ok_or_else(|| failed(&"no audio track"))?;
+        let track = format
+            .default_track(TrackType::Audio)
+            .ok_or_else(|| failed(&"no audio track"))?;
         let params = track
             .codec_params
             .as_ref()
             .and_then(|p| p.audio())
             .ok_or_else(|| failed(&"no audio parameters"))?;
-        let rate = params.sample_rate.ok_or_else(|| failed(&"unknown sample rate"))?;
+        let rate = params
+            .sample_rate
+            .ok_or_else(|| failed(&"unknown sample rate"))?;
         let channels = params.channels.as_ref().map_or(0, |c| c.count());
         let bits = params.bits_per_sample.unwrap_or(0) as u8;
         let frames = track.num_frames;
@@ -352,7 +411,16 @@ impl Reader {
             .make_audio_decoder(params, &options)
             .map_err(|e| failed(&e))?;
         let track_id = track.id;
-        Ok(Self { format, decoder, track_id, rate, channels, bits, frames, samples: Vec::new() })
+        Ok(Self {
+            format,
+            decoder,
+            track_id,
+            rate,
+            channels,
+            bits,
+            frames,
+            samples: Vec::new(),
+        })
     }
 
     /// Decodes the next packet into `samples`. Ok(false) at the end of the file.
@@ -369,7 +437,8 @@ impl Reader {
             if packet.track_id != self.track_id {
                 continue;
             }
-            let decoded: GenericAudioBufferRef<'_> = self.decoder.decode(&packet).map_err(|e| e.to_string())?;
+            let decoded: GenericAudioBufferRef<'_> =
+                self.decoder.decode(&packet).map_err(|e| e.to_string())?;
             let channels = decoded.spec().channels().count();
             if channels != self.channels {
                 self.channels = channels;
@@ -520,7 +589,11 @@ impl Source for Pipe<'_> {
         self.out_rate as usize
     }
 
-    fn read_samples<F: Fill>(&mut self, block_size: usize, dest: &mut F) -> Result<usize, SourceError> {
+    fn read_samples<F: Fill>(
+        &mut self,
+        block_size: usize,
+        dest: &mut F,
+    ) -> Result<usize, SourceError> {
         let wanted = block_size * self.out_channels;
         while self.queue.len() - self.cursor < wanted && self.refill() {}
         if self.error.is_some() || self.cancelled {
@@ -636,9 +709,12 @@ fn convert_inner(
         .set_block_sizes(block, block)
         .map_err(|e| fail(format!("FLAC encoding failed: {e:?}")))?;
     let mut sink = flacenc::bitsink::ByteSink::new();
-    stream.write(&mut sink).map_err(|e| fail(format!("FLAC encoding failed: {e}")))?;
+    stream
+        .write(&mut sink)
+        .map_err(|e| fail(format!("FLAC encoding failed: {e}")))?;
     if let Some(dir) = dest.parent() {
-        std::fs::create_dir_all(crate::paths::long(dir)).map_err(|e| fail(crate::io_err(dir.display(), e)))?;
+        std::fs::create_dir_all(crate::paths::long(dir))
+            .map_err(|e| fail(crate::io_err(dir.display(), e)))?;
     }
     {
         use std::io::Write;
@@ -647,10 +723,16 @@ fn convert_inner(
             .create_new(true)
             .open(crate::paths::long(dest))
             .map_err(|e| fail(crate::io_err(dest.display(), e)))?;
-        file.write_all(sink.as_slice()).map_err(|e| fail(crate::io_err(dest.display(), e)))?;
-        file.sync_all().map_err(|e| fail(crate::io_err(dest.display(), e)))?;
+        file.write_all(sink.as_slice())
+            .map_err(|e| fail(crate::io_err(dest.display(), e)))?;
+        file.sync_all()
+            .map_err(|e| fail(crate::io_err(dest.display(), e)))?;
     }
-    let converted = Converted { frames_in: pipe.frames_in, frames_out: pipe.frames_out, rate_in };
+    let converted = Converted {
+        frames_in: pipe.frames_in,
+        frames_out: pipe.frames_out,
+        rate_in,
+    };
     copy_tags(source, dest, spec.downmix).map_err(fail)?;
     verify_converted(dest, &converted)?;
     Ok(converted)
@@ -684,7 +766,8 @@ fn copy_tags(source: &Path, dest: &Path, downmixed: bool) -> Result<(), String> 
 
 /// Decodes the converted file again and checks its length against the source's: within 3 ms.
 pub fn verify_converted(dest: &Path, converted: &Converted) -> Result<(), ConvertError> {
-    let fail = |e: String| ConvertError::Failed(format!("Verification of {} failed: {e}", dest.display()));
+    let fail =
+        |e: String| ConvertError::Failed(format!("Verification of {} failed: {e}", dest.display()));
     let mut reader = Reader::open(dest, true).map_err(fail)?;
     let mut frames = 0u64;
     while reader.next().map_err(fail)? {
@@ -696,7 +779,9 @@ pub fn verify_converted(dest: &Path, converted: &Converted) -> Result<(), Conver
     let wanted_ms = converted.frames_in as f64 * 1000.0 / converted.rate_in as f64;
     let got_ms = frames as f64 * 1000.0 / reader.rate as f64;
     if (wanted_ms - got_ms).abs() > 3.0 {
-        return Err(fail(format!("it is {got_ms:.0} ms long instead of {wanted_ms:.0} ms")));
+        return Err(fail(format!(
+            "it is {got_ms:.0} ms long instead of {wanted_ms:.0} ms"
+        )));
     }
     Ok(())
 }
@@ -756,19 +841,35 @@ mod tests {
 
     #[test]
     fn resampling_keeps_a_tone_and_the_length() {
-        for (from, to) in [(192_000, 96_000), (176_400, 88_200), (96_000, 48_000), (88_200, 44_100), (192_000, 48_000), (64_000, 48_000)] {
+        for (from, to) in [
+            (192_000, 96_000),
+            (176_400, 88_200),
+            (96_000, 48_000),
+            (88_200, 44_100),
+            (192_000, 48_000),
+            (64_000, 48_000),
+        ] {
             let input = sine(from, 1000.0, 1.0);
             let out = resample(&input, from, to);
-            assert_eq!(out.len() as u64, (input.len() as u64 * to as u64).div_ceil(from as u64), "{from}→{to}");
+            assert_eq!(
+                out.len() as u64,
+                (input.len() as u64 * to as u64).div_ceil(from as u64),
+                "{from}→{to}"
+            );
             let mid = &out[out.len() / 4..out.len() * 3 / 4];
-            assert!((peak(mid) - 0.5).abs() < 0.002, "{from}→{to}: peak {}", peak(mid));
+            assert!(
+                (peak(mid) - 0.5).abs() < 0.002,
+                "{from}→{to}: peak {}",
+                peak(mid)
+            );
             // The tone itself, not just its size: compare with the ideal sine.
             let err = mid
                 .iter()
                 .enumerate()
                 .map(|(i, v)| {
                     let n = i + out.len() / 4;
-                    (v - 0.5 * (2.0 * std::f64::consts::PI * 1000.0 * n as f64 / to as f64).sin()).abs()
+                    (v - 0.5 * (2.0 * std::f64::consts::PI * 1000.0 * n as f64 / to as f64).sin())
+                        .abs()
                 })
                 .fold(0.0f64, f64::max);
             assert!(err < 0.002, "{from}→{to}: error {err}");

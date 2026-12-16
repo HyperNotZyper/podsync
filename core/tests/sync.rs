@@ -58,7 +58,12 @@ fn setup() -> Setup {
     std::fs::write(source.join("Flat/cover.jpg"), progressive_jpeg(600, 600)).unwrap();
     let ipod = fake_ipod(dir.path());
     let backups = dir.path().join("backups");
-    Setup { source, ipod, backups, _dir: dir }
+    Setup {
+        source,
+        ipod,
+        backups,
+        _dir: dir,
+    }
 }
 
 fn scan(path: &Path, ipod: bool) -> Library {
@@ -78,11 +83,20 @@ fn plan(s: &Setup, options: &SyncOptions) -> SyncPlan {
 }
 
 fn run(s: &Setup, plan: &SyncPlan) -> SyncReport {
-    execute(plan, &s.backups, &AtomicBool::new(false), &mut |_| {}, &mut |_| {})
+    execute(
+        plan,
+        &s.backups,
+        &AtomicBool::new(false),
+        &mut |_| {},
+        &mut |_| {},
+    )
 }
 
 fn covers_on() -> SyncOptions {
-    SyncOptions { write_covers: true, ..Default::default() }
+    SyncOptions {
+        write_covers: true,
+        ..Default::default()
+    }
 }
 
 #[test]
@@ -118,7 +132,9 @@ fn copies_into_one_folder_per_album_with_baseline_covers() {
     assert!(s.ipod.join("Music/Discovery/Daft Punk - 2.flac").is_file());
     // Nothing was written outside /Music, and no temporary files remain.
     let tree = snapshot(&s.ipod);
-    assert!(tree.keys().all(|k| k.starts_with("Music/") || k.starts_with("Reprise/")));
+    assert!(tree
+        .keys()
+        .all(|k| k.starts_with("Music/") || k.starts_with("Reprise/")));
     assert!(tree.keys().all(|k| !k.ends_with(".podsync-part")));
 }
 
@@ -137,7 +153,10 @@ fn second_sync_changes_nothing_and_albums_count_as_on_ipod() {
 
     let mut source = scan(&s.source, false);
     mark_on_ipod(&mut source.albums, &scan(&s.ipod, true));
-    assert!(source.albums.iter().all(|a| a.status == AlbumStatus::OnIpod));
+    assert!(source
+        .albums
+        .iter()
+        .all(|a| a.status == AlbumStatus::OnIpod));
 }
 
 #[test]
@@ -149,9 +168,18 @@ fn never_overwrites_existing_files() {
     std::fs::write(dir.join("cover.jpg"), b"my own cover").unwrap();
     let p = plan(&s, &covers_on());
     let report = run(&s, &p);
-    assert_eq!(std::fs::read(dir.join("01 Song 1.flac")).unwrap(), b"someone else's file");
-    assert_eq!(std::fs::read(dir.join("cover.jpg")).unwrap(), b"my own cover");
-    assert!(report.skipped.iter().any(|k| k.rel.as_deref() == Some("/Music/High Times/01 Song 1.flac")));
+    assert_eq!(
+        std::fs::read(dir.join("01 Song 1.flac")).unwrap(),
+        b"someone else's file"
+    );
+    assert_eq!(
+        std::fs::read(dir.join("cover.jpg")).unwrap(),
+        b"my own cover"
+    );
+    assert!(report
+        .skipped
+        .iter()
+        .any(|k| k.rel.as_deref() == Some("/Music/High Times/01 Song 1.flac")));
     assert_eq!(report.copied, 4);
 }
 
@@ -161,9 +189,16 @@ fn replaces_a_cover_only_when_asked() {
     let dir = s.ipod.join("Music/High Times");
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("cover.jpg"), progressive_jpeg(800, 800)).unwrap();
-    let options = SyncOptions { write_covers: true, overwrite_covers: true, ..Default::default() };
+    let options = SyncOptions {
+        write_covers: true,
+        overwrite_covers: true,
+        ..Default::default()
+    };
     let p = plan(&s, &options);
-    assert!(p.albums.iter().any(|a| a.cover.as_ref().is_some_and(|c| c.replaces)));
+    assert!(p
+        .albums
+        .iter()
+        .any(|a| a.cover.as_ref().is_some_and(|c| c.replaces)));
     run(&s, &p);
     let facts = inspect_jpeg(&std::fs::read(dir.join("cover.jpg")).unwrap()).unwrap();
     assert!(facts.ipod_safe());
@@ -180,9 +215,14 @@ fn checksums_catch_a_damaged_copy() {
     let last = bytes.len() - 1;
     bytes[last] ^= 0xFF;
     std::fs::write(&file, &bytes).unwrap();
-    assert_eq!(verify(&file, size, &hash), Err("checksum differs from the source".into()));
+    assert_eq!(
+        verify(&file, size, &hash),
+        Err("checksum differs from the source".into())
+    );
     std::fs::write(&file, b"short").unwrap();
-    assert!(verify(&file, size, &hash).unwrap_err().starts_with("size is 5 bytes"));
+    assert!(verify(&file, size, &hash)
+        .unwrap_err()
+        .starts_with("size is 5 bytes"));
 }
 
 #[test]
@@ -199,7 +239,10 @@ fn cancel_stops_and_removes_the_partial_file() {
     assert_eq!(report.copied, 1);
     assert_eq!(report.covers, 0);
     let tree = snapshot(&s.ipod);
-    assert!(tree.keys().all(|k| !k.ends_with(".podsync-part")), "{tree:?}");
+    assert!(
+        tree.keys().all(|k| !k.ends_with(".podsync-part")),
+        "{tree:?}"
+    );
     assert_eq!(tree.keys().filter(|k| k.ends_with(".flac")).count(), 1);
 }
 
@@ -207,12 +250,19 @@ fn cancel_stops_and_removes_the_partial_file() {
 fn tag_edits_go_to_the_copy_only() {
     let s = setup();
     let source = scan(&s.source, false);
-    let album = source.albums.iter().find(|a| a.title == "Discovery").unwrap();
+    let album = source
+        .albums
+        .iter()
+        .find(|a| a.title == "Discovery")
+        .unwrap();
     let mut options = covers_on();
     for t in &album.tracks {
         options.tag_edits.insert(
             t.path.clone(),
-            TagEdit { album_artist: Some("Daft Punk".into()), ..Default::default() },
+            TagEdit {
+                album_artist: Some("Daft Punk".into()),
+                ..Default::default()
+            },
         );
     }
     let p = plan(&s, &options);
@@ -220,7 +270,8 @@ fn tag_edits_go_to_the_copy_only() {
     let report = run(&s, &p);
     assert_eq!(report.tag_edits, 2);
     assert!(report.tag_backup.is_some());
-    let copy = podsync_core::media::read_track(&s.ipod.join("Music/Discovery/Daft Punk - 1.flac")).unwrap();
+    let copy = podsync_core::media::read_track(&s.ipod.join("Music/Discovery/Daft Punk - 1.flac"))
+        .unwrap();
     assert_eq!(copy.album_artist.as_deref(), Some("Daft Punk"));
     let original = podsync_core::media::read_track(&album.tracks[0].path).unwrap();
     assert_eq!(original.album_artist, None);
@@ -232,7 +283,13 @@ fn same_title_other_artist_gets_its_own_folder() {
     let dir = s.ipod.join("Music/Discovery");
     cd_flac(
         &dir.join("x.flac"),
-        Tags { title: "X", artist: "Someone Else", album: Some("Discovery"), track: 1, ..Default::default() },
+        Tags {
+            title: "X",
+            artist: "Someone Else",
+            album: Some("Discovery"),
+            track: 1,
+            ..Default::default()
+        },
     );
     let p = plan(&s, &covers_on());
     let discovery = p.albums.iter().find(|a| a.title == "Discovery").unwrap();
@@ -256,19 +313,40 @@ fn skips_files_the_ipod_cannot_play() {
     let source = dir.path().join("src");
     flac(
         &source.join("hi.flac"),
-        Tags { title: "Hi", artist: "A", album: Some("Hires"), track: 1, ..Default::default() },
+        Tags {
+            title: "Hi",
+            artist: "A",
+            album: Some("Hires"),
+            track: 1,
+            ..Default::default()
+        },
         192_000,
         24,
     );
     flac(
         &source.join("ok.flac"),
-        Tags { title: "Ok", artist: "A", album: Some("Hires"), track: 2, ..Default::default() },
+        Tags {
+            title: "Ok",
+            artist: "A",
+            album: Some("Hires"),
+            track: 2,
+            ..Default::default()
+        },
         96_000,
         24,
     );
     let ipod = fake_ipod(dir.path());
     let lib = scan(&source, false);
-    let p = plan_sync(&ipod, &lib.albums, &scan(&ipod, true), FREE, &SyncOptions::default());
+    let p = plan_sync(
+        &ipod,
+        &lib.albums,
+        &scan(&ipod, true),
+        FREE,
+        &SyncOptions::default(),
+    );
     assert_eq!(p.copy_count, 1);
-    assert_eq!(p.albums[0].skipped[0].reason, "Above 96 kHz: the iPod skips this file.");
+    assert_eq!(
+        p.albums[0].skipped[0].reason,
+        "Above 96 kHz: the iPod skips this file."
+    );
 }

@@ -127,7 +127,9 @@ pub fn check_layout(db: &[u8]) -> Result<(), &'static str> {
                         height = 55;
                     }
                     if formats & (1 << i) != 0 || size != side * height * 2 {
-                        return Err("It uses thumbnail sizes other than the four iPod classic sizes.");
+                        return Err(
+                            "It uses thumbnail sizes other than the four iPod classic sizes.",
+                        );
                     }
                     formats |= 1 << i;
                 }
@@ -170,7 +172,13 @@ pub fn blank_artwork_db() -> Vec<u8> {
     let mut s = 132;
     for (i, t) in [b"mhli", b"mhla", b"mhlf"].iter().enumerate() {
         let kind = i as u32 + 1;
-        node(&mut db, s, b"mhsd", 96, 188 + if kind == 3 { 4 * 124 } else { 0 });
+        node(
+            &mut db,
+            s,
+            b"mhsd",
+            96,
+            188 + if kind == 3 { 4 * 124 } else { 0 },
+        );
         put(&mut db, s + 12, kind);
         node(&mut db, s + 96, t, 92, if kind == 3 { 4 } else { 0 });
         s += 188;

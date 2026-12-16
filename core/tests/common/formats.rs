@@ -10,7 +10,11 @@ fn ogg_crc(data: &[u8]) -> u32 {
     for byte in data {
         crc ^= (*byte as u32) << 24;
         for _ in 0..8 {
-            crc = if crc & 0x8000_0000 != 0 { crc << 1 ^ 0x04c1_1db7 } else { crc << 1 };
+            crc = if crc & 0x8000_0000 != 0 {
+                crc << 1 ^ 0x04c1_1db7
+            } else {
+                crc << 1
+            };
         }
     }
     crc
@@ -102,7 +106,10 @@ pub fn wavpack(path: &Path, tags: Tags, rate: u32, bits: u8, terms: u8) -> PathB
         6000, 8000, 9600, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000, 64000, 88200,
         96000, 192000,
     ];
-    let index = RATES.iter().position(|r| *r == rate).expect("a standard rate") as u32;
+    let index = RATES
+        .iter()
+        .position(|r| *r == rate)
+        .expect("a standard rate") as u32;
     let flags = (bits as u32 / 8 - 1) | 0x800 | 0x1000 | index << 23;
     let mut items = Vec::new();
     // ID_DECORR_TERMS, one byte a term, padded to an even length.
@@ -129,7 +136,14 @@ pub fn wavpack(path: &Path, tags: Tags, rate: u32, bits: u8, terms: u8) -> PathB
 }
 
 /// One second of WAV silence. `extensible` writes WAVE_FORMAT_EXTENSIBLE.
-pub fn wav(path: &Path, tags: Tags, rate: u32, bits: u8, channels: u16, extensible: bool) -> PathBuf {
+pub fn wav(
+    path: &Path,
+    tags: Tags,
+    rate: u32,
+    bits: u8,
+    channels: u16,
+    extensible: bool,
+) -> PathBuf {
     let align = channels * (bits as u16).div_ceil(8);
     let mut fmt = Vec::new();
     fmt.extend(if extensible { 0xfffeu16 } else { 1 }.to_le_bytes());
@@ -142,7 +156,9 @@ pub fn wav(path: &Path, tags: Tags, rate: u32, bits: u8, channels: u16, extensib
         fmt.extend(22u16.to_le_bytes());
         fmt.extend((bits as u16).to_le_bytes());
         fmt.extend(3u32.to_le_bytes());
-        fmt.extend([1, 0, 0, 0, 0, 0, 0x10, 0, 0x80, 0, 0, 0xaa, 0, 0x38, 0x9b, 0x71]);
+        fmt.extend([
+            1, 0, 0, 0, 0, 0, 0x10, 0, 0x80, 0, 0, 0xaa, 0, 0x38, 0x9b, 0x71,
+        ]);
     }
     let data = vec![0u8; (rate * align as u32) as usize];
     let mut bytes = b"RIFF".to_vec();
@@ -169,7 +185,13 @@ fn extended(value: u32) -> [u8; 10] {
 }
 
 /// One second of AIFF silence; `compression` makes it AIFF-C of that type.
-pub fn aiff(path: &Path, tags: Tags, rate: u32, bits: u8, compression: Option<&[u8; 4]>) -> PathBuf {
+pub fn aiff(
+    path: &Path,
+    tags: Tags,
+    rate: u32,
+    bits: u8,
+    compression: Option<&[u8; 4]>,
+) -> PathBuf {
     let channels = 2u16;
     let frames = rate;
     let mut comm = Vec::new();
@@ -182,7 +204,11 @@ pub fn aiff(path: &Path, tags: Tags, rate: u32, bits: u8, compression: Option<&[
         comm.extend([0, 0]);
     }
     let data = vec![0u8; (frames * channels as u32 * (bits as u32).div_ceil(8)) as usize];
-    let mut body = if compression.is_some() { b"AIFCFVER\0\0\0\x04\xa2\x80\x51\x40".to_vec() } else { b"AIFF".to_vec() };
+    let mut body = if compression.is_some() {
+        b"AIFCFVER\0\0\0\x04\xa2\x80\x51\x40".to_vec()
+    } else {
+        b"AIFF".to_vec()
+    };
     body.extend(b"COMM");
     body.extend((comm.len() as u32).to_be_bytes());
     body.extend(comm);

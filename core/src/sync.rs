@@ -82,7 +82,13 @@ pub fn rename_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
     let b = CString::new(to.as_os_str().as_bytes())?;
     // SAFETY: both arguments are valid C strings; AT_FDCWD resolves them like rename(2).
     let rc = unsafe {
-        libc::renameat2(libc::AT_FDCWD, a.as_ptr(), libc::AT_FDCWD, b.as_ptr(), libc::RENAME_NOREPLACE)
+        libc::renameat2(
+            libc::AT_FDCWD,
+            a.as_ptr(),
+            libc::AT_FDCWD,
+            b.as_ptr(),
+            libc::RENAME_NOREPLACE,
+        )
     };
     if rc == 0 {
         return Ok(());
@@ -106,8 +112,16 @@ pub fn rename_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
 pub fn rename_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Storage::FileSystem::MoveFileExW;
-    let wide = |p: &Path| -> Vec<u16> { p.as_os_str().encode_wide().chain(std::iter::once(0)).collect() };
-    let (a, b) = (wide(&crate::paths::long(from)), wide(&crate::paths::long(to)));
+    let wide = |p: &Path| -> Vec<u16> {
+        p.as_os_str()
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect()
+    };
+    let (a, b) = (
+        wide(&crate::paths::long(from)),
+        wide(&crate::paths::long(to)),
+    );
     // SAFETY: both are NUL-terminated UTF-16 strings; flags 0 means "do not replace".
     if unsafe { MoveFileExW(a.as_ptr(), b.as_ptr(), 0) } != 0 {
         Ok(())
@@ -338,7 +352,10 @@ pub fn execute(
             bytes_done = start + copy.size;
             let number = convert_done + 1;
             let emit_convert = |fraction: f32| {
-                let mut p = emit(Phase::Convert, start + (copy.size as f64 * fraction as f64) as u64);
+                let mut p = emit(
+                    Phase::Convert,
+                    start + (copy.size as f64 * fraction as f64) as u64,
+                );
                 p.convert_index = number;
                 p.convert_count = convert_count;
                 p
@@ -351,13 +368,19 @@ pub fn execute(
                     report.verified += 1;
                     report.converted += 1;
                     report.bytes += actual;
-                    log(format!("Converted and verified {} ({}).", copy.rel, spec.description));
+                    log(format!(
+                        "Converted and verified {} ({}).",
+                        copy.rel, spec.description
+                    ));
                     if let Some(edit) = &copy.edit {
                         edits.push((copy.dest.clone(), edit.clone()));
                     }
                 }
                 ConvertOutcome::Exists => {
-                    log(format!("Skipped {}: a file with this name already exists.", copy.rel));
+                    log(format!(
+                        "Skipped {}: a file with this name already exists.",
+                        copy.rel
+                    ));
                     report.skipped.push(Skipped {
                         source: copy.source.clone(),
                         rel: Some(copy.rel.clone()),
@@ -365,13 +388,19 @@ pub fn execute(
                     });
                 }
                 ConvertOutcome::Cancelled => {
-                    log(format!("Cancelled while converting {}; the partial file was removed.", copy.rel));
+                    log(format!(
+                        "Cancelled while converting {}; the partial file was removed.",
+                        copy.rel
+                    ));
                     report.cancelled = true;
                     break;
                 }
                 ConvertOutcome::Failed(error) => {
                     log(format!("Could not convert {}: {error}", copy.rel));
-                    report.failed.push(Failure { rel: copy.rel.clone(), error });
+                    report.failed.push(Failure {
+                        rel: copy.rel.clone(),
+                        error,
+                    });
                 }
             }
             continue;
@@ -390,12 +419,18 @@ pub fn execute(
         bytes_done = start + copy.size;
         match outcome {
             Ok(CopyOutcome::Cancelled) => {
-                log(format!("Cancelled while copying {}; the partial file was removed.", copy.rel));
+                log(format!(
+                    "Cancelled while copying {}; the partial file was removed.",
+                    copy.rel
+                ));
                 report.cancelled = true;
                 break;
             }
             Ok(CopyOutcome::Exists) => {
-                log(format!("Skipped {}: a file with this name already exists.", copy.rel));
+                log(format!(
+                    "Skipped {}: a file with this name already exists.",
+                    copy.rel
+                ));
                 report.skipped.push(Skipped {
                     source: copy.source.clone(),
                     rel: Some(copy.rel.clone()),
@@ -420,7 +455,10 @@ pub fn execute(
                     }
                     Err(error) => {
                         log(format!("Verification failed for {}: {error}.", copy.rel));
-                        report.mismatched.push(Failure { rel: copy.rel.clone(), error });
+                        report.mismatched.push(Failure {
+                            rel: copy.rel.clone(),
+                            error,
+                        });
                     }
                 }
                 if let Some(edit) = &copy.edit {
@@ -431,7 +469,11 @@ pub fn execute(
     }
 
     if !report.cancelled {
-        let covers: Vec<_> = plan.albums.iter().filter_map(|a| a.cover.as_ref()).collect();
+        let covers: Vec<_> = plan
+            .albums
+            .iter()
+            .filter_map(|a| a.cover.as_ref())
+            .collect();
         for (i, planned) in covers.iter().enumerate() {
             if cancel.load(Ordering::Relaxed) {
                 report.cancelled = true;
@@ -456,7 +498,10 @@ pub fn execute(
                 Ok(false) => log(format!("Skipped {}: a cover already exists.", planned.rel)),
                 Err(e) => {
                     log(format!("Could not write {}: {e}", planned.rel));
-                    report.failed.push(Failure { rel: planned.rel.clone(), error: e });
+                    report.failed.push(Failure {
+                        rel: planned.rel.clone(),
+                        error: e,
+                    });
                 }
             }
         }
@@ -486,7 +531,10 @@ pub fn execute(
             }
             Err(e) => {
                 log(format!("Could not change tags on the iPod: {e}"));
-                report.failed.push(Failure { rel: "tags".into(), error: e });
+                report.failed.push(Failure {
+                    rel: "tags".into(),
+                    error: e,
+                });
             }
         }
     }
@@ -504,7 +552,11 @@ pub fn execute(
     });
     log(format!(
         "Sync {}: {} copied, {} skipped, {} failed, {} checksum problems, {} covers.",
-        if report.cancelled { "cancelled" } else { "finished" },
+        if report.cancelled {
+            "cancelled"
+        } else {
+            "finished"
+        },
         report.copied,
         report.skipped.len(),
         report.failed.len(),
@@ -527,7 +579,8 @@ pub fn write_cover(planned: &crate::plan::PlannedCover) -> crate::Result<bool> {
         // Replacing was ticked by hand: write beside it, then swap.
         let part = part_path(&planned.dest);
         std::fs::write(&part, &jpeg).map_err(|e| crate::io_err(part.display(), e))?;
-        std::fs::rename(&part, &planned.dest).map_err(|e| crate::io_err(planned.dest.display(), e))?;
+        std::fs::rename(&part, &planned.dest)
+            .map_err(|e| crate::io_err(planned.dest.display(), e))?;
         return Ok(true);
     }
     match write_new(&planned.dest, &jpeg) {

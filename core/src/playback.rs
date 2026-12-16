@@ -297,7 +297,9 @@ fn le(b: &[u8]) -> u32 {
 fn skip_id3<R: Read + Seek>(r: &mut R) -> std::io::Result<()> {
     let head = read_n(r, 10)?;
     if &head[..3] == b"ID3" {
-        let size = head[6..10].iter().fold(0u64, |v, x| v << 7 | (*x & 0x7f) as u64);
+        let size = head[6..10]
+            .iter()
+            .fold(0u64, |v, x| v << 7 | (*x & 0x7f) as u64);
         let footer = if head[5] & 0x10 != 0 { 10 } else { 0 };
         r.seek(SeekFrom::Start(10 + size + footer))?;
     } else {
@@ -360,7 +362,8 @@ pub fn wavpack_first_block<R: Read + Seek>(r: &mut R, f: &mut Facts) -> Io {
     f.multichannel = flags & WV_FINAL == 0;
     f.channels = if flags & WV_MONO != 0 { 1 } else { 2 };
     f.float = flags & WV_FLOAT != 0;
-    f.bits = (((flags & WV_BYTES_STORED) + 1) * 8 - ((flags & WV_SHIFT_MASK) >> WV_SHIFT_LSB)) as u8;
+    f.bits =
+        (((flags & WV_BYTES_STORED) + 1) * 8 - ((flags & WV_SHIFT_MASK) >> WV_SHIFT_LSB)) as u8;
     let srate = ((flags & WV_SRATE_MASK) >> WV_SRATE_LSB) as usize;
     if let Some(rate) = WV_RATES.get(srate) {
         f.rate = *rate;
@@ -376,7 +379,11 @@ pub fn wavpack_first_block<R: Read + Seek>(r: &mut R, f: &mut Facts) -> Io {
             length += (more[0] as usize) << 9 | (more[1] as usize) << 17;
             head = 4;
         }
-        let bytes = if id & WV_ID_ODD_SIZE != 0 { length.saturating_sub(1) } else { length };
+        let bytes = if id & WV_ID_ODD_SIZE != 0 {
+            length.saturating_sub(1)
+        } else {
+            length
+        };
         let kind = id & !(WV_ID_LARGE | WV_ID_ODD_SIZE);
         if kind == WV_ID_BITSTREAM {
             break;
@@ -421,7 +428,11 @@ pub fn wav_format<R: Read + Seek>(r: &mut R, f: &mut Facts) -> Io {
             }
             f.wav_tag = tag;
             f.float = tag == 3;
-            f.width = if f.channels > 0 { (align / f.channels as u32) as u8 } else { 0 };
+            f.width = if f.channels > 0 {
+                (align / f.channels as u32) as u8
+            } else {
+                0
+            };
             return Ok(());
         }
         r.seek(SeekFrom::Current((size + (size & 1)) as i64))?;
@@ -491,15 +502,27 @@ mod tests {
 
     #[test]
     fn flac_follows_its_readme() {
-        assert_eq!(assess(&facts(Kind::Flac, 44_100, 16, 2)).needs, Some("flac"));
+        assert_eq!(
+            assess(&facts(Kind::Flac, 44_100, 16, 2)).needs,
+            Some("flac")
+        );
         assert!(problems(facts(Kind::Flac, 44_100, 16, 2)).is_empty());
-        assert_eq!(problems(facts(Kind::Flac, 96_000, 24, 2)), [TrackProblem::Converted]);
+        assert_eq!(
+            problems(facts(Kind::Flac, 96_000, 24, 2)),
+            [TrackProblem::Converted]
+        );
         assert_eq!(
             problems(facts(Kind::Flac, 192_000, 24, 2)),
             [TrackProblem::SampleRateTooHigh { max: 96_000 }]
         );
-        assert_eq!(problems(facts(Kind::Flac, 44_100, 16, 6)), [TrackProblem::TooManyChannels]);
-        assert_eq!(problems(facts(Kind::Flac, 6_000, 16, 1)), [TrackProblem::SampleRateTooLow]);
+        assert_eq!(
+            problems(facts(Kind::Flac, 44_100, 16, 6)),
+            [TrackProblem::TooManyChannels]
+        );
+        assert_eq!(
+            problems(facts(Kind::Flac, 6_000, 16, 1)),
+            [TrackProblem::SampleRateTooLow]
+        );
         let mut wide = facts(Kind::Flac, 44_100, 16, 2);
         wide.max_block = 32_768;
         assert!(problems(wide)[0].skips());
@@ -510,12 +533,24 @@ mod tests {
 
     #[test]
     fn opus_vorbis_and_speex() {
-        assert_eq!(assess(&facts(Kind::Opus, 48_000, 0, 2)), Playback { needs: Some("opus"), problems: vec![] });
-        assert_eq!(problems(facts(Kind::Opus, 48_000, 0, 6)), [TrackProblem::TooManyChannels]);
+        assert_eq!(
+            assess(&facts(Kind::Opus, 48_000, 0, 2)),
+            Playback {
+                needs: Some("opus"),
+                problems: vec![]
+            }
+        );
+        assert_eq!(
+            problems(facts(Kind::Opus, 48_000, 0, 6)),
+            [TrackProblem::TooManyChannels]
+        );
         let mut video = facts(Kind::Opus, 48_000, 0, 2);
         video.streams = 2;
         assert!(problems(video)[0].skips());
-        assert_eq!(assess(&facts(Kind::Vorbis, 44_100, 0, 2)).needs, Some("vorbis"));
+        assert_eq!(
+            assess(&facts(Kind::Vorbis, 44_100, 0, 2)).needs,
+            Some("vorbis")
+        );
         assert_eq!(
             problems(facts(Kind::Vorbis, 96_000, 0, 2)),
             [TrackProblem::SampleRateTooHigh { max: 48_000 }]
@@ -527,51 +562,112 @@ mod tests {
 
     #[test]
     fn wavpack_refuses_by_mode() {
-        let wv = |rate, bits, terms| Facts { terms: Some(terms), ..facts(Kind::WavPack, rate, bits, 2) };
+        let wv = |rate, bits, terms| Facts {
+            terms: Some(terms),
+            ..facts(Kind::WavPack, rate, bits, 2)
+        };
         assert_eq!(assess(&wv(44_100, 16, 16)).needs, Some("wavpack"));
-        assert!(problems(wv(44_100, 16, 16)).is_empty(), "very high mode is fine at 16 bits");
-        assert_eq!(problems(wv(48_000, 24, 10)), [TrackProblem::Converted], "high mode at 24 bits");
-        assert!(problems(wv(48_000, 24, 16))[0].skips(), "very high mode above 16 bits");
-        assert_eq!(problems(wv(96_000, 24, 5)), [TrackProblem::Converted], "normal mode at 96 kHz");
-        assert!(problems(wv(96_000, 24, 10))[0].skips(), "high mode above 48 kHz");
+        assert!(
+            problems(wv(44_100, 16, 16)).is_empty(),
+            "very high mode is fine at 16 bits"
+        );
+        assert_eq!(
+            problems(wv(48_000, 24, 10)),
+            [TrackProblem::Converted],
+            "high mode at 24 bits"
+        );
+        assert!(
+            problems(wv(48_000, 24, 16))[0].skips(),
+            "very high mode above 16 bits"
+        );
+        assert_eq!(
+            problems(wv(96_000, 24, 5)),
+            [TrackProblem::Converted],
+            "normal mode at 96 kHz"
+        );
+        assert!(
+            problems(wv(96_000, 24, 10))[0].skips(),
+            "high mode above 48 kHz"
+        );
         assert_eq!(
             problems(wv(192_000, 16, 2)),
             [TrackProblem::SampleRateTooHigh { max: 96_000 }]
         );
-        let multi = Facts { multichannel: true, ..wv(44_100, 16, 2) };
+        let multi = Facts {
+            multichannel: true,
+            ..wv(44_100, 16, 2)
+        };
         assert_eq!(problems(multi), [TrackProblem::TooManyChannels]);
-        let float = Facts { float: true, ..wv(44_100, 32, 2) };
+        let float = Facts {
+            float: true,
+            ..wv(44_100, 32, 2)
+        };
         assert_eq!(problems(float), [TrackProblem::Converted]);
     }
 
     #[test]
     fn wav_goes_to_apple_or_hires_wav() {
-        assert_eq!(assess(&facts(Kind::Wav, 44_100, 16, 2)), Playback::default());
+        assert_eq!(
+            assess(&facts(Kind::Wav, 44_100, 16, 2)),
+            Playback::default()
+        );
         assert_eq!(assess(&facts(Kind::Wav, 44_100, 8, 1)).needs, None);
         let hires = assess(&facts(Kind::Wav, 96_000, 24, 2));
         assert_eq!(hires.needs, Some("hires-wav"));
         assert_eq!(hires.problems, [TrackProblem::Converted]);
-        let ext = Facts { extensible: true, ..facts(Kind::Wav, 44_100, 16, 2) };
-        assert_eq!(assess(&ext), Playback { needs: Some("hires-wav"), problems: vec![] });
-        let float = Facts { wav_tag: 3, float: true, width: 4, ..facts(Kind::Wav, 44_100, 32, 2) };
+        let ext = Facts {
+            extensible: true,
+            ..facts(Kind::Wav, 44_100, 16, 2)
+        };
+        assert_eq!(
+            assess(&ext),
+            Playback {
+                needs: Some("hires-wav"),
+                problems: vec![]
+            }
+        );
+        let float = Facts {
+            wav_tag: 3,
+            float: true,
+            width: 4,
+            ..facts(Kind::Wav, 44_100, 32, 2)
+        };
         assert_eq!(assess(&float).problems, [TrackProblem::Converted]);
-        assert_eq!(problems(facts(Kind::Wav, 192_000, 24, 2)), [TrackProblem::SampleRateTooHigh { max: 96_000 }]);
-        assert_eq!(problems(facts(Kind::Wav, 48_000, 24, 6)), [TrackProblem::TooManyChannels]);
+        assert_eq!(
+            problems(facts(Kind::Wav, 192_000, 24, 2)),
+            [TrackProblem::SampleRateTooHigh { max: 96_000 }]
+        );
+        assert_eq!(
+            problems(facts(Kind::Wav, 48_000, 24, 6)),
+            [TrackProblem::TooManyChannels]
+        );
     }
 
     #[test]
     fn aiff_needs_hires_wav_except_other_compressions() {
-        assert_eq!(assess(&facts(Kind::Aiff, 44_100, 16, 2)).needs, Some("hires-wav"));
-        let sowt = Facts { aiff_compression: Some("sowt".into()), ..facts(Kind::Aiff, 44_100, 16, 2) };
+        assert_eq!(
+            assess(&facts(Kind::Aiff, 44_100, 16, 2)).needs,
+            Some("hires-wav")
+        );
+        let sowt = Facts {
+            aiff_compression: Some("sowt".into()),
+            ..facts(Kind::Aiff, 44_100, 16, 2)
+        };
         assert_eq!(assess(&sowt).needs, Some("hires-wav"));
-        let ima4 = Facts { aiff_compression: Some("ima4".into()), ..facts(Kind::Aiff, 44_100, 16, 2) };
+        let ima4 = Facts {
+            aiff_compression: Some("ima4".into()),
+            ..facts(Kind::Aiff, 44_100, 16, 2)
+        };
         assert_eq!(assess(&ima4).needs, None);
     }
 
     #[test]
     fn apple_formats_need_nothing() {
         assert_eq!(assess(&facts(Kind::Mp3, 44_100, 0, 2)), Playback::default());
-        assert_eq!(assess(&facts(Kind::Mp4, 48_000, 16, 2)), Playback::default());
+        assert_eq!(
+            assess(&facts(Kind::Mp4, 48_000, 16, 2)),
+            Playback::default()
+        );
     }
 
     #[test]
@@ -598,7 +694,10 @@ mod tests {
         let mut f = Facts::default();
         wav_format(&mut Cursor::new(wav), &mut f).unwrap();
         assert!(f.riff && f.extensible);
-        assert_eq!((f.wav_tag, f.channels, f.rate, f.bits, f.width), (1, 2, 96_000, 24, 4));
+        assert_eq!(
+            (f.wav_tag, f.channels, f.rate, f.bits, f.width),
+            (1, 2, 96_000, 24, 4)
+        );
 
         let mut aiff = b"FORM\0\0\0\0AIFCFVER\0\0\0\x04\0\0\0\0COMM\0\0\0\x18".to_vec();
         aiff.extend([0, 2, 0, 0, 0, 1, 0, 16]);

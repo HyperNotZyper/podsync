@@ -11,12 +11,26 @@ use tauri::{AppHandle, Manager};
 
 /// The preview of a sync. Writes nothing.
 #[tauri::command]
-pub async fn plan_sync(app: AppHandle, root: PathBuf, album_ids: Vec<String>, options: SyncOptions) -> Result<SyncPlan, String> {
+pub async fn plan_sync(
+    app: AppHandle,
+    root: PathBuf,
+    album_ids: Vec<String>,
+    options: SyncOptions,
+) -> Result<SyncPlan, String> {
     blocking(move || {
         let state = app.state::<AppState>();
-        let source = lock(&state.source)?.clone().ok_or("Scan your music first.")?;
-        let ipod = lock(&state.ipod)?.clone().filter(|l| l.root == root).ok_or("Scan the iPod first.")?;
-        let albums: Vec<_> = source.albums.into_iter().filter(|a| album_ids.contains(&a.id)).collect();
+        let source = lock(&state.source)?
+            .clone()
+            .ok_or("Scan your music first.")?;
+        let ipod = lock(&state.ipod)?
+            .clone()
+            .filter(|l| l.root == root)
+            .ok_or("Scan the iPod first.")?;
+        let albums: Vec<_> = source
+            .albums
+            .into_iter()
+            .filter(|a| album_ids.contains(&a.id))
+            .collect();
         if albums.is_empty() {
             return Err("Choose at least one album.".into());
         }
@@ -30,10 +44,16 @@ pub async fn plan_sync(app: AppHandle, root: PathBuf, album_ids: Vec<String>, op
 
 /// Runs the plan last shown to the user.
 #[tauri::command]
-pub async fn run_sync(app: AppHandle, on_progress: Channel<SyncProgress>) -> Result<SyncReport, String> {
+pub async fn run_sync(
+    app: AppHandle,
+    on_progress: Channel<SyncProgress>,
+) -> Result<SyncReport, String> {
     blocking(move || {
         let state = app.state::<AppState>();
-        let _writing = state.writing.try_lock().map_err(|_| "Another task is still running.")?;
+        let _writing = state
+            .writing
+            .try_lock()
+            .map_err(|_| "Another task is still running.")?;
         let plan = lock(&state.plan)?.take().ok_or("Preview the sync first.")?;
         let info = device::inspect_path(&plan.ipod_root)?;
         if info.read_only {
@@ -66,6 +86,8 @@ pub async fn run_sync(app: AppHandle, on_progress: Channel<SyncProgress>) -> Res
 
 #[tauri::command]
 pub fn cancel_sync(app: AppHandle) {
-    app.state::<AppState>().cancel.store(true, Ordering::Relaxed);
+    app.state::<AppState>()
+        .cancel
+        .store(true, Ordering::Relaxed);
     log(&app, "Cancel requested.");
 }

@@ -18,7 +18,9 @@ pub struct SysInfo {
 /// Plain `key: value` lines of SysInfo.
 fn parse_sysinfo(text: &str, into: &mut SysInfo) {
     for line in text.lines() {
-        let Some((key, value)) = line.split_once(':') else { continue };
+        let Some((key, value)) = line.split_once(':') else {
+            continue;
+        };
         let value = value.trim();
         if value.is_empty() {
             continue;
@@ -33,7 +35,11 @@ fn parse_sysinfo(text: &str, into: &mut SysInfo) {
 }
 
 fn clean_guid(value: &str) -> String {
-    value.trim().trim_start_matches("0x").trim_start_matches("0X").to_ascii_uppercase()
+    value
+        .trim()
+        .trim_start_matches("0x")
+        .trim_start_matches("0X")
+        .to_ascii_uppercase()
 }
 
 /// A tiny reader for the XML property list of SysInfoExtended: elements in document order.
@@ -52,7 +58,9 @@ fn tokens(text: &str) -> Vec<Tok<'_>> {
         if !before.is_empty() {
             out.push(Tok::Text(before));
         }
-        let Some(end) = rest[start..].find('>') else { break };
+        let Some(end) = rest[start..].find('>') else {
+            break;
+        };
         let tag = &rest[start + 1..start + end];
         rest = &rest[start + end + 1..];
         if tag.starts_with('?') || tag.starts_with('!') {
@@ -62,7 +70,11 @@ fn tokens(text: &str) -> Vec<Tok<'_>> {
             out.push(Tok::Close(name.trim()));
         } else {
             let selfclosing = tag.ends_with('/');
-            let name = tag.trim_end_matches('/').split_whitespace().next().unwrap_or("");
+            let name = tag
+                .trim_end_matches('/')
+                .split_whitespace()
+                .next()
+                .unwrap_or("");
             out.push(Tok::Open(name));
             if selfclosing {
                 out.push(Tok::Close(name));
@@ -73,7 +85,10 @@ fn tokens(text: &str) -> Vec<Tok<'_>> {
 }
 
 fn unescape(text: &str) -> String {
-    text.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&amp;", "&")
+    text.replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&amp;", "&")
 }
 
 /// Top-level string values by key, plus every string and key below AudioCodecs.
@@ -110,7 +125,10 @@ fn parse_extended(text: &str, into: &mut SysInfo) {
             Tok::Open(kind @ ("string" | "integer" | "data")) => {
                 if let Some(Tok::Text(value)) = toks.get(i + 1) {
                     let value = unescape(value);
-                    if codecs_depth.is_some() && *kind == "string" && !into.audio_codecs.contains(&value) {
+                    if codecs_depth.is_some()
+                        && *kind == "string"
+                        && !into.audio_codecs.contains(&value)
+                    {
                         into.audio_codecs.push(value.clone());
                     }
                     if depth == 1 {
@@ -146,7 +164,9 @@ pub fn read(root: &Path) -> SysInfo {
 /// The product name for a model number, for the iPod classic models. The letter in front of the
 /// code ("xMB565") is dropped.
 pub fn model_name(model_number: &str) -> Option<&'static str> {
-    let code = model_number.trim().trim_start_matches(|c: char| c.is_ascii_lowercase());
+    let code = model_number
+        .trim()
+        .trim_start_matches(|c: char| c.is_ascii_lowercase());
     let code = code.get(..5)?.to_ascii_uppercase();
     Some(match code.as_str() {
         "MB029" | "MB147" => "iPod classic 80 GB",

@@ -15,7 +15,11 @@ pub struct Subject {
 
 impl Subject {
     pub fn of(track: &TrackInfo, album_title: &str) -> Self {
-        Subject { album: album_title.to_string(), title: track.title.clone(), file_name: track.file_name.clone() }
+        Subject {
+            album: album_title.to_string(),
+            title: track.title.clone(),
+            file_name: track.file_name.clone(),
+        }
     }
 
     /// The title, or the file name without its extension when the title is missing.
@@ -51,28 +55,51 @@ mod tests {
     use super::*;
 
     fn s(album: &str, title: Option<&str>, file: &str) -> Subject {
-        Subject { album: album.into(), title: title.map(Into::into), file_name: file.into() }
+        Subject {
+            album: album.into(),
+            title: title.map(Into::into),
+            file_name: file.into(),
+        }
     }
 
     #[test]
     fn one_song_shows_its_title() {
-        assert_eq!(subject_label(&[s("Dookie", Some("Basket Case"), "07 Basket Case.flac")]), "Basket Case");
+        assert_eq!(
+            subject_label(&[s("Dookie", Some("Basket Case"), "07 Basket Case.flac")]),
+            "Basket Case"
+        );
     }
 
     #[test]
     fn a_missing_title_falls_back_to_the_file_name_without_extension() {
-        assert_eq!(subject_label(&[s("Dookie", None, "07 Basket Case.flac")]), "07 Basket Case");
-        assert_eq!(subject_label(&[s("Dookie", Some("  "), "track.one.flac")]), "track.one");
+        assert_eq!(
+            subject_label(&[s("Dookie", None, "07 Basket Case.flac")]),
+            "07 Basket Case"
+        );
+        assert_eq!(
+            subject_label(&[s("Dookie", Some("  "), "track.one.flac")]),
+            "track.one"
+        );
     }
 
     #[test]
     fn several_songs_of_one_album_show_the_album() {
-        assert_eq!(subject_label(&[s("Dookie", Some("A"), "a.flac"), s("Dookie", Some("B"), "b.flac")]), "Dookie");
+        assert_eq!(
+            subject_label(&[
+                s("Dookie", Some("A"), "a.flac"),
+                s("Dookie", Some("B"), "b.flac")
+            ]),
+            "Dookie"
+        );
     }
 
     #[test]
     fn several_albums_show_a_count() {
-        let items = [s("Dookie", Some("A"), "a"), s("Dookie", Some("B"), "b"), s("Insomniac", Some("C"), "c")];
+        let items = [
+            s("Dookie", Some("A"), "a"),
+            s("Dookie", Some("B"), "b"),
+            s("Insomniac", Some("C"), "c"),
+        ];
         assert_eq!(subject_label(&items), "2 albums");
     }
 }

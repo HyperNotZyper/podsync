@@ -4,11 +4,15 @@ mod common;
 
 use common::*;
 use lofty::picture::PictureType;
-use podsync_core::artwork::{artwork_db_state, blank_artwork_db, rename_artwork_db, ArtworkDbState};
+use podsync_core::artwork::{
+    artwork_db_state, blank_artwork_db, rename_artwork_db, ArtworkDbState,
+};
 use podsync_core::cache::ScanCache;
 use podsync_core::checks::{run_checks, CheckStatus};
 use podsync_core::device::inspect;
-use podsync_core::fixes::{apply_moves, convert_cover, plan_missing_covers, plan_sort_loose, remove_album, write_covers};
+use podsync_core::fixes::{
+    apply_moves, convert_cover, plan_missing_covers, plan_sort_loose, remove_album, write_covers,
+};
 use podsync_core::library::{scan_ipod, Library};
 use std::path::Path;
 
@@ -17,7 +21,11 @@ fn scan(root: &Path) -> Library {
 }
 
 fn status(root: &Path, id: &str) -> CheckStatus {
-    run_checks(root, &scan(root), None).into_iter().find(|c| c.id == id).unwrap().status
+    run_checks(root, &scan(root), None)
+        .into_iter()
+        .find(|c| c.id == id)
+        .unwrap()
+        .status
 }
 
 #[test]
@@ -29,7 +37,10 @@ fn healthy_ipod_passes_every_check() {
     assert!(info.capacity > 0 && info.free > 0);
     let checks = run_checks(&root, &scan(&root), None);
     assert_eq!(checks.len(), 9);
-    assert!(checks.iter().all(|c| c.status == CheckStatus::Ok), "{checks:#?}");
+    assert!(
+        checks.iter().all(|c| c.status == CheckStatus::Ok),
+        "{checks:#?}"
+    );
 }
 
 #[test]
@@ -40,13 +51,27 @@ fn missing_extensions_point_to_the_installer() {
     // Without FLAC music the FLAC extension is not needed.
     let ext = run_checks(&root, &scan(&root), None).remove(0);
     assert_eq!(ext.status, CheckStatus::Ok, "{ext:#?}");
-    cd_flac(&root.join("Music/One/a.flac"), Tags { title: "A", artist: "X", album: Some("One"), ..Default::default() });
+    cd_flac(
+        &root.join("Music/One/a.flac"),
+        Tags {
+            title: "A",
+            artist: "X",
+            album: Some("One"),
+            ..Default::default()
+        },
+    );
     let checks = run_checks(&root, &scan(&root), None);
     let ext = &checks[0];
     assert_eq!(ext.status, CheckStatus::Warning);
     assert_eq!(ext.summary, "Missing: FLAC.");
     assert!(ext.detail.contains("RepriseOS Installer"));
-    assert!(ext.items.iter().any(|i| i.contains("FLAC: not found") && i.contains("0:00")), "{:?}", ext.items);
+    assert!(
+        ext.items
+            .iter()
+            .any(|i| i.contains("FLAC: not found") && i.contains("0:00")),
+        "{:?}",
+        ext.items
+    );
     assert!(ext.fix.is_none());
 }
 
@@ -55,9 +80,32 @@ fn sorts_loose_files_into_album_folders() {
     let dir = tempfile::tempdir().unwrap();
     let root = fake_ipod(dir.path());
     let music = root.join("Music");
-    cd_flac(&music.join("a.flac"), Tags { title: "A", artist: "X", album: Some("One"), ..Default::default() });
-    cd_flac(&music.join("b.flac"), Tags { title: "B", artist: "X", album: Some("Two: Live"), ..Default::default() });
-    cd_flac(&music.join("c.flac"), Tags { title: "C", artist: "X", ..Default::default() });
+    cd_flac(
+        &music.join("a.flac"),
+        Tags {
+            title: "A",
+            artist: "X",
+            album: Some("One"),
+            ..Default::default()
+        },
+    );
+    cd_flac(
+        &music.join("b.flac"),
+        Tags {
+            title: "B",
+            artist: "X",
+            album: Some("Two: Live"),
+            ..Default::default()
+        },
+    );
+    cd_flac(
+        &music.join("c.flac"),
+        Tags {
+            title: "C",
+            artist: "X",
+            ..Default::default()
+        },
+    );
     assert_eq!(status(&root, "loose"), CheckStatus::Warning);
     let before = snapshot(&root);
     let moves = plan_sort_loose(&root, &scan(&root));
@@ -90,7 +138,9 @@ fn makes_missing_covers_from_embedded_art() {
     let covers = plan_missing_covers(&scan(&root));
     assert_eq!(covers.len(), 1);
     assert_eq!(write_covers(&covers), (1, vec![]));
-    let facts = podsync_core::cover::inspect_jpeg(&std::fs::read(folder.join("cover.jpg")).unwrap()).unwrap();
+    let facts =
+        podsync_core::cover::inspect_jpeg(&std::fs::read(folder.join("cover.jpg")).unwrap())
+            .unwrap();
     assert!(facts.ipod_safe() && facts.is_420());
     assert_eq!(status(&root, "covers"), CheckStatus::Ok);
     // Running it again writes nothing new.
@@ -102,13 +152,24 @@ fn converts_unsafe_covers_and_keeps_the_original() {
     let dir = tempfile::tempdir().unwrap();
     let root = fake_ipod(dir.path());
     let folder = root.join("Music/Album");
-    cd_flac(&folder.join("1.flac"), Tags { title: "1", artist: "A", album: Some("Album"), ..Default::default() });
+    cd_flac(
+        &folder.join("1.flac"),
+        Tags {
+            title: "1",
+            artist: "A",
+            album: Some("Album"),
+            ..Default::default()
+        },
+    );
     let original = progressive_jpeg(1200, 1200);
     std::fs::write(folder.join("folder.jpg"), &original).unwrap();
     assert_eq!(status(&root, "cover-format"), CheckStatus::Warning);
     let new = convert_cover(&folder.join("folder.jpg")).unwrap();
     assert_eq!(new, folder.join("cover.jpg"));
-    assert_eq!(std::fs::read(folder.join("folder.jpg.original")).unwrap(), original);
+    assert_eq!(
+        std::fs::read(folder.join("folder.jpg.original")).unwrap(),
+        original
+    );
     assert_eq!(status(&root, "cover-format"), CheckStatus::Ok);
 }
 
@@ -128,7 +189,14 @@ fn artwork_db_check_and_rename() {
     let checks = run_checks(&root, &scan(&root), None);
     let check = checks.iter().find(|c| c.id == "artworkdb").unwrap();
     assert_eq!(check.status, CheckStatus::Warning);
-    assert!(check.fix.as_ref().unwrap().confirm.as_ref().unwrap().contains("iTunes"));
+    assert!(check
+        .fix
+        .as_ref()
+        .unwrap()
+        .confirm
+        .as_ref()
+        .unwrap()
+        .contains("iTunes"));
     rename_artwork_db(&root).unwrap();
     assert_eq!(std::fs::read(art.join("ArtworkDB.bak")).unwrap(), foreign);
     assert_eq!(status(&root, "artworkdb"), CheckStatus::Ok);
@@ -151,9 +219,25 @@ fn removing_an_album_only_touches_its_folder() {
     let dir = tempfile::tempdir().unwrap();
     let root = fake_ipod(dir.path());
     let folder = root.join("Music/Album");
-    cd_flac(&folder.join("1.flac"), Tags { title: "1", artist: "A", album: Some("Album"), ..Default::default() });
+    cd_flac(
+        &folder.join("1.flac"),
+        Tags {
+            title: "1",
+            artist: "A",
+            album: Some("Album"),
+            ..Default::default()
+        },
+    );
     std::fs::write(folder.join("cover.jpg"), b"jpg").unwrap();
-    cd_flac(&root.join("Music/Keep/2.flac"), Tags { title: "2", artist: "B", album: Some("Keep"), ..Default::default() });
+    cd_flac(
+        &root.join("Music/Keep/2.flac"),
+        Tags {
+            title: "2",
+            artist: "B",
+            album: Some("Keep"),
+            ..Default::default()
+        },
+    );
     let lib = scan(&root);
     let album = lib.albums.iter().find(|a| a.title == "Album").unwrap();
     assert_eq!(remove_album(&root, album).unwrap(), 1);

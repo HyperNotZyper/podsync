@@ -61,7 +61,8 @@ pub fn log(app: &AppHandle, message: impl AsRef<str>) {
 
 /// Turns a poisoned lock into an error message instead of a panic.
 pub fn lock<T>(m: &Mutex<T>) -> Result<std::sync::MutexGuard<'_, T>, String> {
-    m.lock().map_err(|_| "Internal state is damaged; restart PodSync.".to_string())
+    m.lock()
+        .map_err(|_| "Internal state is damaged; restart PodSync.".to_string())
 }
 
 /// Runs blocking work off the main thread so the window never hangs.

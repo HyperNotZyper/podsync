@@ -56,9 +56,13 @@ fn unescape(field: &str) -> String {
     while i < bytes.len() {
         if bytes[i] == b'\\'
             && i + 3 < bytes.len()
-            && bytes[i + 1..i + 4].iter().all(|c| (b'0'..=b'7').contains(c))
+            && bytes[i + 1..i + 4]
+                .iter()
+                .all(|c| (b'0'..=b'7').contains(c))
         {
-            out.push(((bytes[i + 1] - b'0') << 6) | ((bytes[i + 2] - b'0') << 3) | (bytes[i + 3] - b'0'));
+            out.push(
+                ((bytes[i + 1] - b'0') << 6) | ((bytes[i + 2] - b'0') << 3) | (bytes[i + 3] - b'0'),
+            );
             i += 4;
         } else {
             out.push(bytes[i]);
@@ -114,7 +118,12 @@ pub fn mounts() -> Vec<Mount> {
                 return None;
             }
             let (fs_type, _serial, read_only) = win::volume_info(&wide);
-            Some(Mount { root: PathBuf::from(root), device: format!("{letter}:"), fs_type, read_only })
+            Some(Mount {
+                root: PathBuf::from(root),
+                device: format!("{letter}:"),
+                fs_type,
+                read_only,
+            })
         })
         .collect()
 }
@@ -221,11 +230,17 @@ pub fn inspect(root: &Path, mount: Option<&Mount>) -> Result<DeviceInfo> {
         capacity,
         free,
         model: sys.model_number.clone(),
-        model_name: sys.model_number.as_deref().and_then(sysinfo::model_name).map(str::to_string),
+        model_name: sys
+            .model_number
+            .as_deref()
+            .and_then(sysinfo::model_name)
+            .map(str::to_string),
         serial: sys.serial.clone(),
         id,
         audio_codecs: sys.audio_codecs.clone(),
-        extensions: crate::checks::installed_extensions(root).into_iter().collect(),
+        extensions: crate::checks::installed_extensions(root)
+            .into_iter()
+            .collect(),
         reprise: root.join("Reprise").is_dir(),
         warning,
     })
@@ -294,12 +309,17 @@ pub fn eject(root: &Path) -> Result<()> {
     }
     // SAFETY: sync(2) has no preconditions.
     unsafe { libc::sync() };
-    udisksctl(&["unmount", "-b", &mount.device])
-        .map_err(|e| format!("Could not unmount the iPod. Close files and windows using it and try again. ({e})"))?;
+    udisksctl(&["unmount", "-b", &mount.device]).map_err(|e| {
+        format!("Could not unmount the iPod. Close files and windows using it and try again. ({e})")
+    })?;
     // Power-off accepts the partition and powers off its drive.
     udisksctl(&["power-off", "-b", &mount.device])
         .map(|_| ())
-        .map_err(|e| format!("The iPod is unmounted, but powering it off failed; you can unplug it now. ({e})"))
+        .map_err(|e| {
+            format!(
+                "The iPod is unmounted, but powering it off failed; you can unplug it now. ({e})"
+            )
+        })
 }
 
 /// Locks, dismounts and ejects the volume, which is what "Safely Remove Hardware" does.
@@ -325,7 +345,9 @@ pub fn parse_unmounted(text: &str) -> Vec<Unmounted> {
         let mut map = std::collections::HashMap::new();
         let mut rest = line;
         while let Some((key, after)) = rest.split_once("=\"") {
-            let Some((value, tail)) = after.split_once('"') else { break };
+            let Some((value, tail)) = after.split_once('"') else {
+                break;
+            };
             map.insert(key.trim().to_string(), value.to_string());
             rest = tail;
         }
@@ -333,7 +355,12 @@ pub fn parse_unmounted(text: &str) -> Vec<Unmounted> {
     }
     let rows: Vec<_> = text.lines().map(fields).collect();
     let is_apple = |r: &std::collections::HashMap<String, String>| {
-        let both = format!("{} {}", r.get("VENDOR").map_or("", |v| v), r.get("MODEL").map_or("", |v| v)).to_lowercase();
+        let both = format!(
+            "{} {}",
+            r.get("VENDOR").map_or("", |v| v),
+            r.get("MODEL").map_or("", |v| v)
+        )
+        .to_lowercase();
         both.contains("apple") || both.contains("ipod")
     };
     let apple_disks: Vec<&str> = rows
@@ -346,10 +373,14 @@ pub fn parse_unmounted(text: &str) -> Vec<Unmounted> {
             let fs = r.get("FSTYPE").map_or("", |v| v);
             matches!(fs, "vfat" | "hfsplus" | "hfs" | "exfat")
                 && r.get("MOUNTPOINTS").is_none_or(|m| m.trim().is_empty())
-                && r.get("PKNAME").is_some_and(|p| apple_disks.contains(&p.as_str()))
+                && r.get("PKNAME")
+                    .is_some_and(|p| apple_disks.contains(&p.as_str()))
         })
         .filter_map(|r| {
-            Some(Unmounted { device: r.get("PATH")?.clone(), fs_type: r.get("FSTYPE")?.clone() })
+            Some(Unmounted {
+                device: r.get("PATH")?.clone(),
+                fs_type: r.get("FSTYPE")?.clone(),
+            })
         })
         .collect()
 }
@@ -359,7 +390,11 @@ pub fn parse_unmounted(text: &str) -> Vec<Unmounted> {
 #[cfg(unix)]
 pub fn unmounted_ipods() -> Vec<Unmounted> {
     std::process::Command::new("lsblk")
-        .args(["-P", "-o", "KNAME,PKNAME,PATH,TYPE,VENDOR,MODEL,FSTYPE,MOUNTPOINTS"])
+        .args([
+            "-P",
+            "-o",
+            "KNAME,PKNAME,PATH,TYPE,VENDOR,MODEL,FSTYPE,MOUNTPOINTS",
+        ])
         .output()
         .ok()
         .filter(|o| o.status.success())
@@ -386,7 +421,11 @@ pub fn block_device_stamp() -> String {
 
 #[cfg(windows)]
 pub fn block_device_stamp() -> String {
-    mounts().iter().map(|m| m.device.clone()).collect::<Vec<_>>().join(",")
+    mounts()
+        .iter()
+        .map(|m| m.device.clone())
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 /// Windows has no udisks: drives mount themselves.
@@ -397,22 +436,27 @@ pub fn unmounted_ipods() -> Vec<Unmounted> {
 
 #[cfg(windows)]
 pub fn mount(device: &str) -> Result<PathBuf> {
-    Err(format!("Windows mounts {device} by itself; it is not available yet."))
+    Err(format!(
+        "Windows mounts {device} by itself; it is not available yet."
+    ))
 }
 
 #[cfg(windows)]
 mod win {
     use super::{Path, Result};
     use std::ptr::{null, null_mut};
-    use windows_sys::Win32::Foundation::{CloseHandle, GENERIC_READ, GENERIC_WRITE, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::Foundation::{
+        CloseHandle, GENERIC_READ, GENERIC_WRITE, INVALID_HANDLE_VALUE,
+    };
     use windows_sys::Win32::Storage::FileSystem::{
-        CreateFileW, FlushFileBuffers, GetVolumeInformationW, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
+        CreateFileW, FlushFileBuffers, GetVolumeInformationW, FILE_SHARE_READ, FILE_SHARE_WRITE,
+        OPEN_EXISTING,
+    };
+    use windows_sys::Win32::System::Ioctl::{
+        FSCTL_DISMOUNT_VOLUME, FSCTL_LOCK_VOLUME, IOCTL_STORAGE_EJECT_MEDIA,
+        IOCTL_STORAGE_MEDIA_REMOVAL, PREVENT_MEDIA_REMOVAL,
     };
     use windows_sys::Win32::System::IO::DeviceIoControl;
-    use windows_sys::Win32::System::Ioctl::{
-        FSCTL_DISMOUNT_VOLUME, FSCTL_LOCK_VOLUME, IOCTL_STORAGE_EJECT_MEDIA, IOCTL_STORAGE_MEDIA_REMOVAL,
-        PREVENT_MEDIA_REMOVAL,
-    };
 
     /// NUL-terminated UTF-16.
     pub fn wide(text: &str) -> Vec<u16> {
@@ -442,20 +486,38 @@ mod win {
             )
         };
         if ok == 0 {
-            return (String::new(), None, false)
+            return (String::new(), None, false);
         }
         // FILE_READ_ONLY_VOLUME
         (from_wide(&name), Some(serial), flags & 0x0008_0000 != 0)
     }
 
-    fn control(handle: windows_sys::Win32::Foundation::HANDLE, code: u32, input: Option<&PREVENT_MEDIA_REMOVAL>) -> bool {
+    fn control(
+        handle: windows_sys::Win32::Foundation::HANDLE,
+        code: u32,
+        input: Option<&PREVENT_MEDIA_REMOVAL>,
+    ) -> bool {
         let mut returned = 0u32;
         let (ptr, len) = match input {
-            Some(i) => (i as *const _ as *const core::ffi::c_void, std::mem::size_of::<PREVENT_MEDIA_REMOVAL>() as u32),
+            Some(i) => (
+                i as *const _ as *const core::ffi::c_void,
+                std::mem::size_of::<PREVENT_MEDIA_REMOVAL>() as u32,
+            ),
             None => (null(), 0),
         };
         // SAFETY: `handle` is an open volume handle; the input (if any) outlives the call.
-        unsafe { DeviceIoControl(handle, code, ptr, len, null_mut(), 0, &mut returned, null_mut()) != 0 }
+        unsafe {
+            DeviceIoControl(
+                handle,
+                code,
+                ptr,
+                len,
+                null_mut(),
+                0,
+                &mut returned,
+                null_mut(),
+            ) != 0
+        }
     }
 
     pub fn eject(root: &Path) -> Result<()> {
@@ -496,7 +558,9 @@ mod win {
             if !control(handle, FSCTL_DISMOUNT_VOLUME, None) {
                 return Err(format!("Windows would not dismount drive {letter}:."));
             }
-            let allow = PREVENT_MEDIA_REMOVAL { PreventMediaRemoval: false };
+            let allow = PREVENT_MEDIA_REMOVAL {
+                PreventMediaRemoval: false,
+            };
             control(handle, IOCTL_STORAGE_MEDIA_REMOVAL, Some(&allow));
             if !control(handle, IOCTL_STORAGE_EJECT_MEDIA, None) {
                 return Err(format!(
@@ -566,7 +630,10 @@ mod tests {
         );
         assert_eq!(
             parse_unmounted(text),
-            vec![Unmounted { device: "/dev/sdb2".into(), fs_type: "vfat".into() }]
+            vec![Unmounted {
+                device: "/dev/sdb2".into(),
+                fs_type: "vfat".into()
+            }]
         );
     }
 }

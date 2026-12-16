@@ -35,7 +35,11 @@ fn files(dir: &Path) -> Vec<(String, PathBuf, u64)> {
         .flatten()
         .filter_map(|e| {
             let meta = e.metadata().ok().filter(|m| m.is_file())?;
-            Some((e.file_name().to_string_lossy().into_owned(), e.path(), meta.len()))
+            Some((
+                e.file_name().to_string_lossy().into_owned(),
+                e.path(),
+                meta.len(),
+            ))
         })
         .collect();
     // Folder Sync sorts a folder by the bytes of the names, so "Folder.jpg" comes before
@@ -77,12 +81,7 @@ fn encode(data: &[u8], side: u32, quality: u8) -> Result<Vec<u8>> {
     let img = image::load_from_memory(data).map_err(|e| format!("Unreadable image: {e}"))?;
     let img = if img.width() > side || img.height() > side {
         let (w, h) = fit(img.width(), img.height(), side);
-        image::DynamicImage::ImageRgba8(image::imageops::resize(
-            &img,
-            w,
-            h,
-            FilterType::Lanczos3,
-        ))
+        image::DynamicImage::ImageRgba8(image::imageops::resize(&img, w, h, FilterType::Lanczos3))
     } else {
         img
     };

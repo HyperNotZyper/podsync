@@ -128,12 +128,22 @@ pub async fn run_fix(app: AppHandle, root: PathBuf, action: String) -> Result<St
 /// Replaces the songs on the iPod that it cannot play by converted FLAC copies. The GUI asks
 /// first. Cancel with `cancel_sync`.
 #[tauri::command]
-pub async fn convert_unplayable(app: AppHandle, root: PathBuf, on_progress: tauri::ipc::Channel<podsync_core::sync::SyncProgress>) -> Result<String, String> {
+pub async fn convert_unplayable(
+    app: AppHandle,
+    root: PathBuf,
+    on_progress: tauri::ipc::Channel<podsync_core::sync::SyncProgress>,
+) -> Result<String, String> {
     use podsync_core::sync::{Phase, SyncProgress};
     blocking(move || {
         let state = app.state::<AppState>();
-        let _writing = state.writing.try_lock().map_err(|_| "Another task is still running.")?;
-        let lib = lock(&state.ipod)?.clone().filter(|l| l.root == root).ok_or("Scan the iPod first.")?;
+        let _writing = state
+            .writing
+            .try_lock()
+            .map_err(|_| "Another task is still running.")?;
+        let lib = lock(&state.ipod)?
+            .clone()
+            .filter(|l| l.root == root)
+            .ok_or("Scan the iPod first.")?;
         if device::inspect_path(&root)?.read_only {
             return Err("The iPod is mounted read-only; PodSync cannot write to it.".into());
         }
@@ -143,8 +153,13 @@ pub async fn convert_unplayable(app: AppHandle, root: PathBuf, on_progress: taur
             podsync_core::convert::Mode::Unplayable
         };
         let items = fixes::plan_convert_on_ipod(&root, &lib, mode);
-        state.cancel.store(false, std::sync::atomic::Ordering::Relaxed);
-        log(&app, format!("Converting {} songs on the iPod…", items.len()));
+        state
+            .cancel
+            .store(false, std::sync::atomic::Ordering::Relaxed);
+        log(
+            &app,
+            format!("Converting {} songs on the iPod…", items.len()),
+        );
         let mut tracker = podsync_core::progress::Tracker::new();
         let (done, errors, cancelled) = fixes::convert_on_ipod(
             &items,
@@ -171,7 +186,14 @@ pub async fn convert_unplayable(app: AppHandle, root: PathBuf, on_progress: taur
             cache.forget(&item.original);
             cache.forget(&item.dest);
         }
-        let message = format!("Converted {done} songs{}.", if cancelled { " before you cancelled" } else { "" });
+        let message = format!(
+            "Converted {done} songs{}.",
+            if cancelled {
+                " before you cancelled"
+            } else {
+                ""
+            }
+        );
         for e in &errors {
             log(&app, format!("Fix problem: {e}"));
         }
@@ -179,7 +201,10 @@ pub async fn convert_unplayable(app: AppHandle, root: PathBuf, on_progress: taur
         if errors.is_empty() {
             Ok(message)
         } else {
-            Err(format!("{message} {} problems; see the Sync Log.", errors.len()))
+            Err(format!(
+                "{message} {} problems; see the Sync Log.",
+                errors.len()
+            ))
         }
     })
     .await
@@ -189,16 +214,25 @@ pub async fn convert_unplayable(app: AppHandle, root: PathBuf, on_progress: taur
 pub async fn eject(app: AppHandle, root: PathBuf) -> Result<(), String> {
     blocking(move || {
         let state = app.state::<AppState>();
-        let _writing = state.writing.try_lock().map_err(|_| "Wait until the current task has finished.")?;
+        let _writing = state
+            .writing
+            .try_lock()
+            .map_err(|_| "Wait until the current task has finished.")?;
         log(&app, format!("Ejecting the iPod at {}…", root.display()));
         // Remember the partition so the watcher does not mount it again while it is powering off.
-        let partition = device::mounts().into_iter().find(|m| m.root == root).map(|m| m.device);
+        let partition = device::mounts()
+            .into_iter()
+            .find(|m| m.root == root)
+            .map(|m| m.device);
         if let Some(partition) = &partition {
             lock(&state.ejected)?.push(partition.clone());
         }
         device::eject(&root).inspect_err(|e| log(&app, format!("Eject failed: {e}")))?;
         *lock(&state.ipod)? = None;
-        log(&app, "iPod ejected. Folder Sync imports the music on the iPod now.");
+        log(
+            &app,
+            "iPod ejected. Folder Sync imports the music on the iPod now.",
+        );
         Ok(())
     })
     .await
@@ -206,7 +240,11 @@ pub async fn eject(app: AppHandle, root: PathBuf) -> Result<(), String> {
 
 /// Remembers the iPod for next time.
 #[tauri::command]
-pub fn remember_ipod(state: State<AppState>, root: PathBuf, id: Option<String>) -> Result<(), String> {
+pub fn remember_ipod(
+    state: State<AppState>,
+    root: PathBuf,
+    id: Option<String>,
+) -> Result<(), String> {
     let mut settings = lock(&state.settings)?;
     if settings.last_ipod.as_ref() != Some(&root) || settings.last_ipod_id != id {
         settings.last_ipod = Some(root);

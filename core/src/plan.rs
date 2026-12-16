@@ -37,9 +37,8 @@ impl CoverSource {
 
     pub fn load(&self) -> crate::Result<Vec<u8>> {
         match self {
-            CoverSource::File { path } => {
-                std::fs::read(crate::paths::long(path)).map_err(|e| crate::io_err(path.display(), e))
-            }
+            CoverSource::File { path } => std::fs::read(crate::paths::long(path))
+                .map_err(|e| crate::io_err(path.display(), e)),
             CoverSource::Track { path } => crate::media::embedded_picture(path)?
                 .ok_or_else(|| format!("{} has no embedded picture.", path.display())),
         }
@@ -298,7 +297,11 @@ pub fn plan_sync(
                     source: track.path.clone(),
                     file_name: track.file_name.clone(),
                     quality: quality_label(track),
-                    reasons: track_problems(track).iter().filter(|p| p.skips()).map(|p| p.message()).collect(),
+                    reasons: track_problems(track)
+                        .iter()
+                        .filter(|p| p.skips())
+                        .map(|p| p.message())
+                        .collect(),
                     convertible,
                     conversion: spec.as_ref().map(|s| s.description.clone()),
                 });
@@ -307,11 +310,18 @@ pub fn plan_sync(
                     (_, choice) => {
                         let mut reason = problem.message();
                         if !convertible {
-                            reason.push_str(&format!(" PodSync cannot convert {} files.", track.format));
+                            reason.push_str(&format!(
+                                " PodSync cannot convert {} files.",
+                                track.format
+                            ));
                         } else if choice == Some(Unplayable::Skip) {
                             reason.push_str(" Skipped at your request.");
                         }
-                        planned.skipped.push(Skipped { source: track.path.clone(), rel: None, reason });
+                        planned.skipped.push(Skipped {
+                            source: track.path.clone(),
+                            rel: None,
+                            reason,
+                        });
                         continue;
                     }
                 }
@@ -320,7 +330,11 @@ pub fn plan_sync(
                 convert_spec = Some(spec);
             }
             if let Some(at) = index.find(track) {
-                let shown = if at.is_empty() { "/Music".into() } else { format!("/Music/{at}") };
+                let shown = if at.is_empty() {
+                    "/Music".into()
+                } else {
+                    format!("/Music/{at}")
+                };
                 planned.skipped.push(Skipped {
                     source: track.path.clone(),
                     rel: None,
@@ -350,7 +364,9 @@ pub fn plan_sync(
             }
             let (fit_folder, fit_name) = fit_path(&folder, &name);
             if fit_folder != folder {
-                planned.notes.push("The folder name was shortened to keep paths under 255 bytes.".into());
+                planned
+                    .notes
+                    .push("The folder name was shortened to keep paths under 255 bytes.".into());
             }
             names.insert(fit_name.to_lowercase());
             let rel = format!("/Music/{fit_folder}/{fit_name}");
@@ -359,11 +375,16 @@ pub fn plan_sync(
                 planned.skipped.push(Skipped {
                     source: track.path.clone(),
                     rel: Some(rel),
-                    reason: "A file with this name is already on the iPod; it is left alone.".into(),
+                    reason: "A file with this name is already on the iPod; it is left alone."
+                        .into(),
                 });
                 continue;
             }
-            let mut edit = options.tag_edits.get(&track.path).cloned().unwrap_or_default();
+            let mut edit = options
+                .tag_edits
+                .get(&track.path)
+                .cloned()
+                .unwrap_or_default();
             let mut tag_changes = Vec::new();
             if let Some(numbering) = numberings.get(&track.path) {
                 let mut from_name = TagEdit::default();
@@ -382,8 +403,14 @@ pub fn plan_sync(
             let described = {
                 let mut shown = edit.clone();
                 if !tag_changes.is_empty() {
-                    shown.track = options.tag_edits.get(&track.path).and_then(|e| e.track.clone());
-                    shown.disc = options.tag_edits.get(&track.path).and_then(|e| e.disc.clone());
+                    shown.track = options
+                        .tag_edits
+                        .get(&track.path)
+                        .and_then(|e| e.track.clone());
+                    shown.disc = options
+                        .tag_edits
+                        .get(&track.path)
+                        .and_then(|e| e.disc.clone());
                 }
                 shown.describe()
             };
@@ -411,7 +438,11 @@ pub fn plan_sync(
         let required = crate::library::cover_file_required(album);
         if options.write_covers || required.is_some() {
             let existing = cover::ipod_cover_file(&dir);
-            let chosen = options.covers.get(&album.id).cloned().or_else(|| default_cover(album));
+            let chosen = options
+                .covers
+                .get(&album.id)
+                .cloned()
+                .or_else(|| default_cover(album));
             let cover_jpg = dir.join("cover.jpg");
             match (&existing, chosen) {
                 (None, None) if required.is_some() => {
@@ -511,7 +542,11 @@ pub fn plan_sync(
 
 /// Format extensions the planned songs need (a converted copy needs FLAC) and the iPod lacks.
 /// Nothing is said about an iPod without /Reprise/Extensions.
-fn missing_extensions(root: &Path, albums: &[Album], planned: &[PlannedAlbum]) -> Vec<MissingExtension> {
+fn missing_extensions(
+    root: &Path,
+    albums: &[Album],
+    planned: &[PlannedAlbum],
+) -> Vec<MissingExtension> {
     if !root.join("Reprise/Extensions").is_dir() {
         return Vec::new();
     }
@@ -525,9 +560,15 @@ fn missing_extensions(root: &Path, albums: &[Album], planned: &[PlannedAlbum]) -
             let id = if copy.convert.is_some() {
                 Some("flac")
             } else {
-                album.tracks.iter().find(|t| t.path == copy.source).and_then(|t| t.needs.as_deref())
+                album
+                    .tracks
+                    .iter()
+                    .find(|t| t.path == copy.source)
+                    .and_then(|t| t.needs.as_deref())
             };
-            if let Some((id, _)) = id.and_then(|id| FORMAT_EXTENSIONS.iter().find(|(e, _)| *e == id)) {
+            if let Some((id, _)) =
+                id.and_then(|id| FORMAT_EXTENSIONS.iter().find(|(e, _)| *e == id))
+            {
                 *songs.entry(id).or_default() += 1;
             }
         }

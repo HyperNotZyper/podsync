@@ -30,7 +30,10 @@ fn reads_tags_quality_and_pictures() {
     assert_eq!(t.title.as_deref(), Some("Song"));
     assert_eq!(t.track, Some(7));
     assert!(t.compilation);
-    assert_eq!((t.sample_rate, t.bit_depth, t.channels), (Some(96_000), Some(24), Some(2)));
+    assert_eq!(
+        (t.sample_rate, t.bit_depth, t.channels),
+        (Some(96_000), Some(24), Some(2))
+    );
     assert_eq!(t.pictures.len(), 1);
     assert!(t.pictures[0].front);
 }
@@ -46,7 +49,10 @@ fn extracts_the_front_cover_over_other_pictures() {
             title: "S",
             artist: "A",
             album: Some("B"),
-            pictures: vec![(PictureType::CoverBack, back), (PictureType::CoverFront, front.clone())],
+            pictures: vec![
+                (PictureType::CoverBack, back),
+                (PictureType::CoverFront, front.clone()),
+            ],
             ..Default::default()
         },
     );
@@ -79,16 +85,34 @@ fn detects_albums_the_ipod_would_split() {
     track(&src, "1.flac", "High Times", Some("Jamiroquai"), false, 1);
     track(&src, "2.flac", "High Times", None, true, 2);
     track(&src, "3.flac", "High Times", Some("Jamiroquai"), false, 3);
-    let lib = scan_source(&dir.path().join("src"), &mut ScanCache::default(), &mut |_| {});
+    let lib = scan_source(
+        &dir.path().join("src"),
+        &mut ScanCache::default(),
+        &mut |_| {},
+    );
     // One album (one folder), flagged as split.
-    assert_eq!(lib.albums.len(), 1, "{:?}", lib.albums.iter().map(|a| &a.title).collect::<Vec<_>>());
-    let split = lib.albums[0].issue(&IssueKind::Split).expect("split warning");
+    assert_eq!(
+        lib.albums.len(),
+        1,
+        "{:?}",
+        lib.albums.iter().map(|a| &a.title).collect::<Vec<_>>()
+    );
+    let split = lib.albums[0]
+        .issue(&IssueKind::Split)
+        .expect("split warning");
     assert!(split.message.contains("2 albums"));
 
     // The same on the iPod, folder by folder.
     let ipod = fake_ipod(dir.path());
     let folder = ipod.join("Music/High Times");
-    track(&folder, "1.flac", "High Times", Some("Jamiroquai"), false, 1);
+    track(
+        &folder,
+        "1.flac",
+        "High Times",
+        Some("Jamiroquai"),
+        false,
+        1,
+    );
     track(&folder, "2.flac", "High Times", Some("Jamiroquai"), true, 2);
     let lib = scan_ipod(&ipod, &mut ScanCache::default(), &mut |_| {});
     assert!(lib.albums[0].issue(&IssueKind::Split).is_some());
@@ -98,16 +122,40 @@ fn detects_albums_the_ipod_would_split() {
 fn consistent_albums_are_not_split() {
     let dir = tempfile::tempdir().unwrap();
     let src = dir.path().join("src");
-    track(&src.join("CD1"), "1.flac", "Live", Some("Jamiroquai"), false, 1);
-    track(&src.join("CD2"), "2.flac", "Live", Some("Jamiroquai"), false, 1);
+    track(
+        &src.join("CD1"),
+        "1.flac",
+        "Live",
+        Some("Jamiroquai"),
+        false,
+        1,
+    );
+    track(
+        &src.join("CD2"),
+        "2.flac",
+        "Live",
+        Some("Jamiroquai"),
+        false,
+        1,
+    );
     // Same title, different album artist: a different album.
     cd_flac(
         &src.join("Other/x.flac"),
-        Tags { title: "X", artist: "Queen", album: Some("Live"), album_artist: Some("Queen"), ..Default::default() },
+        Tags {
+            title: "X",
+            artist: "Queen",
+            album: Some("Live"),
+            album_artist: Some("Queen"),
+            ..Default::default()
+        },
     );
     let lib = scan_source(&src, &mut ScanCache::default(), &mut |_| {});
     assert_eq!(lib.albums.len(), 2);
-    let j = lib.albums.iter().find(|a| a.artist == "Jamiroquai").unwrap();
+    let j = lib
+        .albums
+        .iter()
+        .find(|a| a.artist == "Jamiroquai")
+        .unwrap();
     assert_eq!(j.tracks.len(), 2);
     assert!(j.issue(&IssueKind::Split).is_none());
 }
@@ -197,7 +245,13 @@ fn second_scan_comes_from_the_cache() {
     for n in 1..=4 {
         cd_flac(
             &src.join(format!("{n}.flac")),
-            Tags { title: "T", artist: "A", album: Some("B"), track: n, ..Default::default() },
+            Tags {
+                title: "T",
+                artist: "A",
+                album: Some("B"),
+                track: n,
+                ..Default::default()
+            },
         );
     }
     let file = dir.path().join("cache.json");
@@ -231,7 +285,12 @@ fn tag_writes_keep_the_audio_intact() {
     // Again, now with a picture block in the file.
     let tagged = cd_flac(
         &dir.path().join("b.flac"),
-        Tags { title: "T", artist: "A", pictures: vec![(PictureType::CoverFront, png(8, 8, [1, 2, 3]))], ..Default::default() },
+        Tags {
+            title: "T",
+            artist: "A",
+            pictures: vec![(PictureType::CoverFront, png(8, 8, [1, 2, 3]))],
+            ..Default::default()
+        },
     );
     podsync_core::tags::write_edit(&tagged, &edit).unwrap();
     let (types, audio) = flac_layout(&std::fs::read(&tagged).unwrap());
@@ -243,7 +302,11 @@ fn tag_writes_keep_the_audio_intact() {
 fn several_music_folders_are_one_library() {
     use podsync_core::library::scan_sources;
     let dir = tempfile::tempdir().unwrap();
-    let (a, b, gone) = (dir.path().join("a"), dir.path().join("b"), dir.path().join("gone"));
+    let (a, b, gone) = (
+        dir.path().join("a"),
+        dir.path().join("b"),
+        dir.path().join("gone"),
+    );
     std::fs::create_dir_all(a.join("Nested")).unwrap();
     std::fs::create_dir_all(&b).unwrap();
     track(&a, "1.flac", "First", None, false, 1);

@@ -5,8 +5,8 @@ use crate::fixes::{itunes_music, plan_missing_covers, unsafe_covers};
 use crate::library::{cover_file_required, IssueKind, Library};
 use crate::plan::default_cover;
 use crate::playback::FORMAT_EXTENSIONS;
-use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -73,12 +73,19 @@ pub fn needed_extensions(root: &Path, libraries: &[&Library]) -> Vec<Needed> {
     let installed = installed_extensions(root);
     let mut songs: BTreeMap<&str, BTreeSet<&Path>> = BTreeMap::new();
     for library in libraries {
-        let tracks = library.albums.iter().flat_map(|a| a.tracks.iter()).chain(library.loose.iter());
+        let tracks = library
+            .albums
+            .iter()
+            .flat_map(|a| a.tracks.iter())
+            .chain(library.loose.iter());
         for track in tracks {
             if let Some(id) = track.needs.as_deref() {
                 if let Some((id, _)) = FORMAT_EXTENSIONS.iter().find(|(e, _)| *e == id) {
                     // A song on the iPod and in the library counts once, by its file name.
-                    songs.entry(id).or_default().insert(Path::new(&track.file_name));
+                    songs
+                        .entry(id)
+                        .or_default()
+                        .insert(Path::new(&track.file_name));
                 }
             }
         }
@@ -91,11 +98,21 @@ pub fn needed_extensions(root: &Path, libraries: &[&Library]) -> Vec<Needed> {
         installed: false,
     }];
     if total > 0 {
-        out.push(Needed { id: "codec", name: "Codec", songs: total, installed: false });
+        out.push(Needed {
+            id: "codec",
+            name: "Codec",
+            songs: total,
+            installed: false,
+        });
     }
     for (id, name) in FORMAT_EXTENSIONS {
         if let Some(set) = songs.get(id) {
-            out.push(Needed { id, name, songs: set.len(), installed: false });
+            out.push(Needed {
+                id,
+                name,
+                songs: set.len(),
+                installed: false,
+            });
         }
     }
     for n in &mut out {
@@ -176,7 +193,11 @@ pub fn run_checks(root: &Path, ipod: &Library, source: Option<&Library>) -> Vec<
         more_fixes: Vec::new(),
     });
 
-    let without: Vec<_> = ipod.albums.iter().filter(|a| a.cover_file.is_none()).collect();
+    let without: Vec<_> = ipod
+        .albums
+        .iter()
+        .filter(|a| a.cover_file.is_none())
+        .collect();
     let makeable = plan_missing_covers(ipod);
     checks.push(Check {
         id: "covers".into(),
@@ -257,7 +278,10 @@ pub fn run_checks(root: &Path, ipod: &Library, source: Option<&Library>) -> Vec<
     });
 
     let unplayable = crate::fixes::unplayable_on_ipod(ipod);
-    let convertible = unplayable.iter().filter(|t| crate::convert::is_fixable(t)).count();
+    let convertible = unplayable
+        .iter()
+        .filter(|t| crate::convert::is_fixable(t))
+        .count();
     checks.push(Check {
         id: "unplayable".into(),
         title: "Songs the iPod cannot play".into(),
@@ -354,8 +378,14 @@ pub fn run_checks(root: &Path, ipod: &Library, source: Option<&Library>) -> Vec<
 
     let state = artwork_db_state(root);
     let (status, summary) = match &state {
-        ArtworkDbState::Missing => (CheckStatus::Ok, "No ArtworkDB yet; Folder Sync makes one.".to_string()),
-        ArtworkDbState::Supported => (CheckStatus::Ok, "Folder Sync can add covers to the ArtworkDB.".to_string()),
+        ArtworkDbState::Missing => (
+            CheckStatus::Ok,
+            "No ArtworkDB yet; Folder Sync makes one.".to_string(),
+        ),
+        ArtworkDbState::Supported => (
+            CheckStatus::Ok,
+            "Folder Sync can add covers to the ArtworkDB.".to_string(),
+        ),
         ArtworkDbState::Unsupported { reason } => (
             CheckStatus::Warning,
             format!("Folder Sync will report \"Unsupported artwork index\": {reason}"),

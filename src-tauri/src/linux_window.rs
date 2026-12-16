@@ -53,7 +53,9 @@ fn prefers_dark() -> bool {
         .filter(|o| o.status.success())
         .and_then(|o| {
             let text = String::from_utf8_lossy(&o.stdout).into_owned();
-            text.lines().last().and_then(|l| l.split_whitespace().last().map(str::to_owned))
+            text.lines()
+                .last()
+                .and_then(|l| l.split_whitespace().last().map(str::to_owned))
         });
     match portal.as_deref() {
         Some("1") => return true,

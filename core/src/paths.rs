@@ -43,7 +43,12 @@ pub fn known_folder(id: &windows_sys::core::GUID) -> Option<PathBuf> {
     // SAFETY: `id` is a valid GUID and `raw` a writable pointer; Windows allocates the string,
     // which is freed with CoTaskMemFree below.
     let result = unsafe {
-        let hr = windows_sys::Win32::UI::Shell::SHGetKnownFolderPath(id, 0, std::ptr::null_mut(), &mut raw);
+        let hr = windows_sys::Win32::UI::Shell::SHGetKnownFolderPath(
+            id,
+            0,
+            std::ptr::null_mut(),
+            &mut raw,
+        );
         if hr < 0 || raw.is_null() {
             None
         } else {
@@ -51,7 +56,9 @@ pub fn known_folder(id: &windows_sys::core::GUID) -> Option<PathBuf> {
             while *raw.add(len) != 0 {
                 len += 1;
             }
-            Some(PathBuf::from(std::ffi::OsString::from_wide(std::slice::from_raw_parts(raw, len))))
+            Some(PathBuf::from(std::ffi::OsString::from_wide(
+                std::slice::from_raw_parts(raw, len),
+            )))
         }
     };
     if !raw.is_null() {
@@ -154,8 +161,14 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn long_paths_get_the_verbatim_prefix_on_windows() {
-        assert_eq!(long(Path::new(r"C:\Music\a")), PathBuf::from(r"\\?\C:\Music\a"));
-        assert_eq!(long(Path::new(r"\\nas\share\a")), PathBuf::from(r"\\?\UNC\nas\share\a"));
+        assert_eq!(
+            long(Path::new(r"C:\Music\a")),
+            PathBuf::from(r"\\?\C:\Music\a")
+        );
+        assert_eq!(
+            long(Path::new(r"\\nas\share\a")),
+            PathBuf::from(r"\\?\UNC\nas\share\a")
+        );
         assert_eq!(long(Path::new(r"\\?\C:\x")), PathBuf::from(r"\\?\C:\x"));
     }
 }

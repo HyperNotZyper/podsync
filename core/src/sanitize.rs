@@ -29,9 +29,17 @@ pub fn component(name: &str) -> String {
     out = out.trim_start().to_string();
     // Windows cannot open "CON", "NUL" or "COM1" (with any extension), and the iPod is read
     // by Windows too when it is plugged into a Windows PC.
-    let stem = out.split('.').next().unwrap_or("").trim_end().to_ascii_uppercase();
+    let stem = out
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim_end()
+        .to_ascii_uppercase();
     if RESERVED.contains(&stem.as_str())
-        || (stem.len() == 4 && (stem.starts_with("COM") || stem.starts_with("LPT")) && stem.as_bytes()[3].is_ascii_digit() && stem.as_bytes()[3] != b'0')
+        || (stem.len() == 4
+            && (stem.starts_with("COM") || stem.starts_with("LPT"))
+            && stem.as_bytes()[3].is_ascii_digit()
+            && stem.as_bytes()[3] != b'0')
     {
         out.insert(0, '_');
     }
@@ -108,7 +116,10 @@ mod tests {
 
     #[test]
     fn replaces_forbidden_characters() {
-        assert_eq!(component(r#"AC/DC: Back\In*Black?"<>|"#), "AC_DC_ Back_In_Black_____");
+        assert_eq!(
+            component(r#"AC/DC: Back\In*Black?"<>|"#),
+            "AC_DC_ Back_In_Black_____"
+        );
     }
 
     #[test]
@@ -141,11 +152,18 @@ mod tests {
         let folder = "Ä".repeat(200);
         let file = format!("{}.flac", "é".repeat(200));
         let (f, n) = fit_path(&folder, &file);
-        assert!(ipod_path_len(&f, &n) <= MAX_PATH_BYTES, "{}", ipod_path_len(&f, &n));
+        assert!(
+            ipod_path_len(&f, &n) <= MAX_PATH_BYTES,
+            "{}",
+            ipod_path_len(&f, &n)
+        );
         assert!(n.ends_with(".flac"));
         assert!(f.starts_with('Ä'));
         // Short names pass unchanged.
-        assert_eq!(fit_path("Album", "01 Song.flac"), ("Album".into(), "01 Song.flac".into()));
+        assert_eq!(
+            fit_path("Album", "01 Song.flac"),
+            ("Album".into(), "01 Song.flac".into())
+        );
     }
 
     #[test]

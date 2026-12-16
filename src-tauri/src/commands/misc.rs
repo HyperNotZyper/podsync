@@ -57,7 +57,11 @@ pub fn about(state: State<AppState>) -> About {
 pub struct CoverCache(pub Mutex<HashMap<String, Option<String>>>);
 
 #[tauri::command]
-pub async fn cover_image(app: AppHandle, source: CoverSource, size: u32) -> Result<Option<String>, String> {
+pub async fn cover_image(
+    app: AppHandle,
+    source: CoverSource,
+    size: u32,
+) -> Result<Option<String>, String> {
     // The file's size and time are part of the key, so a changed cover shows.
     let path = match &source {
         CoverSource::File { path } | CoverSource::Track { path } => path.clone(),
@@ -72,12 +76,14 @@ pub async fn cover_image(app: AppHandle, source: CoverSource, size: u32) -> Resu
     let size = size.clamp(32, 640);
     let url = blocking(move || {
         Ok(source.load().ok().and_then(|data| {
-            podsync_core::cover::thumbnail(&data, size).ok().map(|jpeg| {
-                format!(
-                    "data:image/jpeg;base64,{}",
-                    base64::engine::general_purpose::STANDARD.encode(jpeg)
-                )
-            })
+            podsync_core::cover::thumbnail(&data, size)
+                .ok()
+                .map(|jpeg| {
+                    format!(
+                        "data:image/jpeg;base64,{}",
+                        base64::engine::general_purpose::STANDARD.encode(jpeg)
+                    )
+                })
         }))
     })
     .await?;

@@ -18,7 +18,10 @@ fn edit(n: u32) -> TagEdit {
 fn written() -> u64 {
     std::fs::read_to_string("/proc/self/io")
         .ok()
-        .and_then(|t| t.lines().find_map(|l| l.strip_prefix("wchar: ")?.trim().parse().ok()))
+        .and_then(|t| {
+            t.lines()
+                .find_map(|l| l.strip_prefix("wchar: ")?.trim().parse().ok())
+        })
         .unwrap_or(0)
 }
 
@@ -30,7 +33,11 @@ fn main() {
         .filter(|p| p.extension().is_some_and(|x| x == "flac"))
         .collect();
     files.sort();
-    let mb = files.iter().map(|f| std::fs::metadata(f).unwrap().len()).sum::<u64>() as f64 / 1e6;
+    let mb = files
+        .iter()
+        .map(|f| std::fs::metadata(f).unwrap().len())
+        .sum::<u64>() as f64
+        / 1e6;
     println!("{} files, {:.0} MB", files.len(), mb);
 
     let w0 = written();
@@ -38,14 +45,22 @@ fn main() {
     for f in &files {
         write_edit(f, &edit(1)).unwrap();
     }
-    println!("before (lofty): {:.3} s, {:.1} MB written", t.elapsed().as_secs_f64(), (written() - w0) as f64 / 1e6);
+    println!(
+        "before (lofty): {:.3} s, {:.1} MB written",
+        t.elapsed().as_secs_f64(),
+        (written() - w0) as f64 / 1e6
+    );
 
     let w0 = written();
     let t = Instant::now();
     for f in &files {
         write_checked(f, &edit(2), true).unwrap();
     }
-    println!("after, first change (padding added): {:.3} s, {:.1} MB written", t.elapsed().as_secs_f64(), (written() - w0) as f64 / 1e6);
+    println!(
+        "after, first change (padding added): {:.3} s, {:.1} MB written",
+        t.elapsed().as_secs_f64(),
+        (written() - w0) as f64 / 1e6
+    );
 
     let w0 = written();
     let t = Instant::now();
@@ -53,5 +68,10 @@ fn main() {
     for f in &files {
         in_place += write_checked(f, &edit(3), true).unwrap().in_place as usize;
     }
-    println!("after, later changes: {:.3} s, {:.2} MB written, {in_place} of {} in place", t.elapsed().as_secs_f64(), (written() - w0) as f64 / 1e6, files.len());
+    println!(
+        "after, later changes: {:.3} s, {:.2} MB written, {in_place} of {} in place",
+        t.elapsed().as_secs_f64(),
+        (written() - w0) as f64 / 1e6,
+        files.len()
+    );
 }

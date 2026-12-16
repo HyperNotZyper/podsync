@@ -79,7 +79,6 @@ pub struct TagSnapshot {
     pub compilation: Option<String>,
 }
 
-
 impl TagSnapshot {
     fn read(tag: &Tag) -> Self {
         let get = |k: ItemKey| tag.get_string(k).map(str::to_string);
@@ -188,8 +187,14 @@ fn write_plain(path: &Path, edit: &TagEdit) -> Result<WriteStats> {
     apply_to_tag(main_tag(&mut file), edit);
     file.save_to_path(path, WriteOptions::default())
         .map_err(|e| format!("Could not write tags to {}: {e}", path.display()))?;
-    let bytes = std::fs::metadata(crate::paths::long(path)).map(|m| m.len()).unwrap_or(0);
-    Ok(WriteStats { in_place: false, bytes, took: started.elapsed() })
+    let bytes = std::fs::metadata(crate::paths::long(path))
+        .map(|m| m.len())
+        .unwrap_or(0);
+    Ok(WriteStats {
+        in_place: false,
+        bytes,
+        took: started.elapsed(),
+    })
 }
 
 /// Padding PodSync leaves in a FLAC file on the iPod when it has to make room, so the next tag
@@ -225,7 +230,10 @@ fn flac_head(path: &Path) -> Result<Option<(Vec<Block>, u64)>> {
             return Ok(None);
         }
         len += 4 + size as u64;
-        blocks.push(Block { ty: header[0] & 0x7f, data });
+        blocks.push(Block {
+            ty: header[0] & 0x7f,
+            data,
+        });
         if header[0] & 0x80 != 0 {
             return Ok(Some((blocks, len)));
         }
@@ -239,7 +247,10 @@ fn blocks_from(bytes: &[u8]) -> Option<Vec<Block>> {
         let header = bytes.get(at..at + 4)?;
         let size = u32::from_be_bytes([0, header[1], header[2], header[3]]) as usize;
         let data = bytes.get(at + 4..at + 4 + size)?.to_vec();
-        blocks.push(Block { ty: header[0] & 0x7f, data });
+        blocks.push(Block {
+            ty: header[0] & 0x7f,
+            data,
+        });
         at += 4 + size;
         if header[0] & 0x80 != 0 {
             return (at == bytes.len()).then_some(blocks);
@@ -279,7 +290,10 @@ fn fit_to(blocks: &mut Vec<Block>, target: usize) -> bool {
         return true;
     }
     if delta >= 4 {
-        blocks.push(Block { ty: BLOCK_PADDING, data: vec![0; delta as usize - 4] });
+        blocks.push(Block {
+            ty: BLOCK_PADDING,
+            data: vec![0; delta as usize - 4],
+        });
         return true;
     }
     false
@@ -289,13 +303,19 @@ fn fit_to(blocks: &mut Vec<Block>, target: usize) -> bool {
 fn set_padding(blocks: &mut Vec<Block>, size: usize) {
     match blocks.iter_mut().rev().find(|b| b.ty == BLOCK_PADDING) {
         Some(pad) => pad.data.resize(size, 0),
-        None => blocks.push(Block { ty: BLOCK_PADDING, data: vec![0; size] }),
+        None => blocks.push(Block {
+            ty: BLOCK_PADDING,
+            data: vec![0; size],
+        }),
     }
 }
 
 /// Replaces the first `old_len` bytes of a file by `head`, moving the rest if the lengths differ.
 fn replace_head(path: &Path, old_len: u64, head: &[u8]) -> std::io::Result<()> {
-    let mut file = std::fs::OpenOptions::new().read(true).write(true).open(crate::paths::long(path))?;
+    let mut file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(crate::paths::long(path))?;
     let file_len = file.metadata()?.len();
     let new_len = head.len() as u64;
     let mut buf = vec![0u8; 1024 * 1024];
@@ -350,7 +370,10 @@ fn write_flac_in_place(path: &Path, edit: &TagEdit) -> Result<Option<WriteStats>
         return Ok(None);
     };
     apply_to_tag(main_tag(&mut tagged), edit);
-    if tagged.save_to(&mut cursor, WriteOptions::new().preferred_padding(0)).is_err() {
+    if tagged
+        .save_to(&mut cursor, WriteOptions::new().preferred_padding(0))
+        .is_err()
+    {
         return Ok(None);
     }
     let Some(mut blocks) = blocks_from(&cursor.into_inner()) else {
@@ -362,40 +385,60 @@ fn write_flac_in_place(path: &Path, edit: &TagEdit) -> Result<Option<WriteStats>
     }
     let head = blocks_to_bytes(&blocks);
     if head == old_bytes {
-        return Ok(Some(WriteStats { in_place: true, bytes: 0, took: started.elapsed() }));
+        return Ok(Some(WriteStats {
+            in_place: true,
+            bytes: 0,
+            took: started.elapsed(),
+        }));
     }
     let bytes = if in_place {
         head.len() as u64
     } else {
-        std::fs::metadata(crate::paths::long(path)).map(|m| m.len()).unwrap_or(0) + head.len() as u64
+        std::fs::metadata(crate::paths::long(path))
+            .map(|m| m.len())
+            .unwrap_or(0)
+            + head.len() as u64
             - old_len
     };
-    replace_head(path, old_len, &head).map_err(|e| format!("Could not write tags to {}: {e}", path.display()))?;
-    Ok(Some(WriteStats { in_place, bytes, took: started.elapsed() }))
+    replace_head(path, old_len, &head)
+        .map_err(|e| format!("Could not write tags to {}: {e}", path.display()))?;
+    Ok(Some(WriteStats {
+        in_place,
+        bytes,
+        took: started.elapsed(),
+    }))
 }
 
 /// Writes one edit to a file and reads it back to be sure. On the iPod a FLAC file is changed in
 /// place when possible. `ipod` must be false for the files in the music folder, which always get
 /// the ordinary lofty write.
 pub fn write_checked(path: &Path, edit: &TagEdit, ipod: bool) -> Result<WriteStats> {
-    let stats = match if ipod { write_flac_in_place(path, edit)? } else { None } {
+    let stats = match if ipod {
+        write_flac_in_place(path, edit)?
+    } else {
+        None
+    } {
         Some(stats) => stats,
         None => write_plain(path, edit)?,
     };
     let now = snapshot(path)?;
     if let Some(field) = mismatch(&now, edit) {
-        return Err(format!("{}: {field} was not saved; the file still shows the old value.", path.display()));
+        return Err(format!(
+            "{}: {field} was not saved; the file still shows the old value.",
+            path.display()
+        ));
     }
     Ok(stats)
 }
 
 /// The first field of an edit that a read-back does not show.
 fn mismatch(now: &TagSnapshot, edit: &TagEdit) -> Option<&'static str> {
-    let check = |name: &'static str, want: &Option<String>, got: &Option<String>| match want.as_deref() {
-        None => None,
-        Some("") => got.is_some().then_some(name),
-        Some(v) => (got.as_deref().map(str::trim) != Some(v.trim())).then_some(name),
-    };
+    let check =
+        |name: &'static str, want: &Option<String>, got: &Option<String>| match want.as_deref() {
+            None => None,
+            Some("") => got.is_some().then_some(name),
+            Some(v) => (got.as_deref().map(str::trim) != Some(v.trim())).then_some(name),
+        };
     check("TITLE", &edit.title, &now.title)
         .or_else(|| check("ARTIST", &edit.artist, &now.artist))
         .or_else(|| check("ALBUM", &edit.album, &now.album))
@@ -404,7 +447,11 @@ fn mismatch(now: &TagSnapshot, edit: &TagEdit) -> Option<&'static str> {
         .or_else(|| check("TRACKNUMBER", &edit.track, &now.track))
         .or_else(|| check("DISCNUMBER", &edit.disc, &now.disc))
         .or_else(|| match edit.compilation {
-            Some(false) => now.compilation.as_deref().is_some_and(|c| c != "0").then_some("COMPILATION"),
+            Some(false) => now
+                .compilation
+                .as_deref()
+                .is_some_and(|c| c != "0")
+                .then_some("COMPILATION"),
             Some(true) => now.compilation.is_none().then_some("COMPILATION"),
             None => None,
         })
@@ -422,7 +469,11 @@ fn restore(path: &Path, before: &TagSnapshot, fast: bool) -> Result<()> {
         disc: Some(before.disc.clone().unwrap_or_default()),
         compilation: Some(before.compilation.is_some()),
     };
-    match if fast { write_flac_in_place(path, &edit)? } else { None } {
+    match if fast {
+        write_flac_in_place(path, &edit)?
+    } else {
+        None
+    } {
         Some(_) => Ok(()),
         None => write_plain(path, &edit)
             .map(|_| ())
@@ -484,8 +535,17 @@ pub fn apply_with_backup_run(
     let mut entries = Vec::new();
     let mut sizes = Vec::new();
     for (path, edit) in &edits {
-        entries.push(BackupEntry { path: path.clone(), before: snapshot(path)?, changes: edit.describe(), ipod: ipod(path) });
-        sizes.push(std::fs::metadata(crate::paths::long(path)).map(|m| m.len()).unwrap_or(0));
+        entries.push(BackupEntry {
+            path: path.clone(),
+            before: snapshot(path)?,
+            changes: edit.describe(),
+            ipod: ipod(path),
+        });
+        sizes.push(
+            std::fs::metadata(crate::paths::long(path))
+                .map(|m| m.len())
+                .unwrap_or(0),
+        );
     }
     let mut backup = TagBackup {
         id: new_id(),
@@ -499,7 +559,10 @@ pub fn apply_with_backup_run(
     let total = edits.len();
     let bytes_total: u64 = sizes.iter().sum();
     let mut tracker = crate::progress::Tracker::new();
-    let mut outcome = TagOutcome { total, ..Default::default() };
+    let mut outcome = TagOutcome {
+        total,
+        ..Default::default()
+    };
     let mut bytes_done = 0u64;
     let mut emit = |index: usize, file: &str, bytes_done: u64, eta: Option<u64>| {
         progress(crate::sync::SyncProgress {
@@ -520,7 +583,12 @@ pub fn apply_with_backup_run(
             outcome.cancelled = true;
             break;
         }
-        emit(i, &name, bytes_done, tracker.tick(bytes_done, bytes_total, i));
+        emit(
+            i,
+            &name,
+            bytes_done,
+            tracker.tick(bytes_done, bytes_total, i),
+        );
         match write_checked(path, edit, ipod(path)) {
             Ok(stats) => {
                 if cancel.load(Ordering::Relaxed) {
@@ -540,9 +608,15 @@ pub fn apply_with_backup_run(
                     "Tags of {name}: {}; {} in {:.2} s.",
                     edit.describe().join(", "),
                     if stats.in_place {
-                        format!("in place ({} written)", crate::plan::human_bytes(stats.bytes))
+                        format!(
+                            "in place ({} written)",
+                            crate::plan::human_bytes(stats.bytes)
+                        )
                     } else {
-                        format!("rewrote the whole file ({})", crate::plan::human_bytes(stats.bytes))
+                        format!(
+                            "rewrote the whole file ({})",
+                            crate::plan::human_bytes(stats.bytes)
+                        )
                     },
                     stats.took.as_secs_f64()
                 ));
@@ -554,7 +628,9 @@ pub fn apply_with_backup_run(
                 }
                 let _ = restore(path, &backup.entries[i].before, ipod(path));
                 let _ = std::fs::remove_file(backup_file(backups, &backup.id));
-                log(format!("Tags of {name}: failed ({error}). Changes so far were undone."));
+                log(format!(
+                    "Tags of {name}: failed ({error}). Changes so far were undone."
+                ));
                 return Err(format!("{error} Changes so far were undone."));
             }
         }
@@ -574,16 +650,33 @@ pub fn apply_with_backup_run(
 }
 
 /// [`apply_with_backup_run`] without progress, for the copies a sync makes and for the tests.
-pub fn apply_with_backup(edits: &[(PathBuf, TagEdit)], backups: &Path, description: &str) -> Result<TagBackup> {
+pub fn apply_with_backup(
+    edits: &[(PathBuf, TagEdit)],
+    backups: &Path,
+    description: &str,
+) -> Result<TagBackup> {
     apply_to_backup(edits, backups, description, true)
 }
 
 /// Like [`apply_with_backup`] for files in the music folder (`ipod` false).
-pub fn apply_to_backup(edits: &[(PathBuf, TagEdit)], backups: &Path, description: &str, ipod: bool) -> Result<TagBackup> {
+pub fn apply_to_backup(
+    edits: &[(PathBuf, TagEdit)],
+    backups: &Path,
+    description: &str,
+    ipod: bool,
+) -> Result<TagBackup> {
     let cancel = AtomicBool::new(false);
-    apply_with_backup_run(edits, backups, description, &|_| ipod, &cancel, &mut |_| {}, &mut |_| {})?
-        .backup
-        .ok_or_else(|| "Nothing to change.".into())
+    apply_with_backup_run(
+        edits,
+        backups,
+        description,
+        &|_| ipod,
+        &cancel,
+        &mut |_| {},
+        &mut |_| {},
+    )?
+    .backup
+    .ok_or_else(|| "Nothing to change.".into())
 }
 
 pub fn list_backups(backups: &Path) -> Vec<TagBackup> {

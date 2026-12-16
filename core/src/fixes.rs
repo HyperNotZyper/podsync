@@ -37,7 +37,9 @@ pub fn plan_sort_loose(root: &Path, ipod: &Library) -> Vec<Move> {
         {
             folder = album_folder_with_artist(track.album.as_deref(), &artist);
         }
-        owners.entry(folder.to_lowercase()).or_insert(artist.to_lowercase());
+        owners
+            .entry(folder.to_lowercase())
+            .or_insert(artist.to_lowercase());
         let (folder, name) = fit_path(&folder, &track.file_name);
         let to = root.join("Music").join(&folder).join(&name);
         if to.exists() || moves.iter().any(|m: &Move| m.to == to) {
@@ -57,12 +59,11 @@ pub fn apply_moves(moves: &[Move]) -> (usize, Vec<String>) {
     let mut done = 0;
     let mut errors = Vec::new();
     for m in moves {
-        let result = m
-            .to
-            .parent()
-            .map(std::fs::create_dir_all)
-            .transpose()
-            .and_then(|_| rename_no_replace(&m.from, &m.to));
+        let result =
+            m.to.parent()
+                .map(std::fs::create_dir_all)
+                .transpose()
+                .and_then(|_| rename_no_replace(&m.from, &m.to));
         match result {
             Ok(()) => done += 1,
             Err(e) => errors.push(format!("{}: {e}", m.rel)),
@@ -150,7 +151,10 @@ pub fn set_ipod_cover(album: &Album, source: CoverSource, replace: bool) -> Resu
     let dir = album.dirs.first().ok_or("The album has no folder.")?;
     let dest = dir.join("cover.jpg");
     write_cover(&PlannedCover {
-        rel: format!("/Music/{}/cover.jpg", album.folder.clone().unwrap_or_default()),
+        rel: format!(
+            "/Music/{}/cover.jpg",
+            album.folder.clone().unwrap_or_default()
+        ),
         description: source.describe(),
         replaces: replace && dest.exists(),
         dest,
@@ -181,7 +185,10 @@ pub fn remove_album(root: &Path, album: &Album) -> Result<usize> {
             .map(|entries| {
                 entries.filter_map(|e| e.ok()).all(|e| {
                     let name = e.file_name().to_string_lossy().to_lowercase();
-                    cover::COVER_NAMES.iter().any(|n| n.eq_ignore_ascii_case(&name)) || name.starts_with("._")
+                    cover::COVER_NAMES
+                        .iter()
+                        .any(|n| n.eq_ignore_ascii_case(&name))
+                        || name.starts_with("._")
                 })
             })
             .unwrap_or(false);
@@ -216,7 +223,11 @@ pub struct IpodConversion {
     pub dest: PathBuf,
 }
 
-pub fn plan_convert_on_ipod(root: &Path, ipod: &Library, mode: crate::convert::Mode) -> Vec<IpodConversion> {
+pub fn plan_convert_on_ipod(
+    root: &Path,
+    ipod: &Library,
+    mode: crate::convert::Mode,
+) -> Vec<IpodConversion> {
     unplayable_on_ipod(ipod)
         .into_iter()
         .filter_map(|t| {
@@ -226,7 +237,12 @@ pub fn plan_convert_on_ipod(root: &Path, ipod: &Library, mode: crate::convert::M
                 .strip_prefix(root)
                 .map(|p| format!("/{}", crate::paths::slashed(p)))
                 .unwrap_or_default();
-            Some(IpodConversion { original: t.path.clone(), rel, spec, dest })
+            Some(IpodConversion {
+                original: t.path.clone(),
+                rel,
+                spec,
+                dest,
+            })
         })
         .collect()
 }
@@ -253,11 +269,16 @@ pub fn convert_on_ipod(
         let _ = std::fs::remove_file(&part);
         let same = item.dest == item.original;
         if !same && item.dest.exists() {
-            errors.push(format!("{}: a file with this name is already on the iPod; left alone.", item.rel));
+            errors.push(format!(
+                "{}: a file with this name is already on the iPod; left alone.",
+                item.rel
+            ));
             continue;
         }
         progress(i + 1, items.len(), 0.0);
-        match convert_file(&item.original, &part, &item.spec, cancel, &mut |f| progress(i + 1, items.len(), f)) {
+        match convert_file(&item.original, &part, &item.spec, cancel, &mut |f| {
+            progress(i + 1, items.len(), f)
+        }) {
             Ok(_) => {}
             Err(ConvertError::Cancelled) => return (done, errors, true),
             Err(ConvertError::Failed(e)) => {
@@ -269,10 +290,13 @@ pub fn convert_on_ipod(
         let swapped = if same {
             let old = item.original.with_file_name(format!(
                 "{}.podsync-old",
-                item.original.file_name().unwrap_or_default().to_string_lossy()
+                item.original
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
             ));
-            rename_no_replace(&item.original, &old)
-                .and_then(|_| match rename_no_replace(&part, &item.dest) {
+            rename_no_replace(&item.original, &old).and_then(|_| {
+                match rename_no_replace(&part, &item.dest) {
                     Ok(()) => {
                         let _ = std::fs::remove_file(&old);
                         Ok(())
@@ -281,14 +305,18 @@ pub fn convert_on_ipod(
                         let _ = rename_no_replace(&old, &item.original);
                         Err(e)
                     }
-                })
+                }
+            })
         } else {
             rename_no_replace(&part, &item.dest).and_then(|_| std::fs::remove_file(&item.original))
         };
         match swapped {
             Ok(()) => {
                 done += 1;
-                log(format!("Replaced {} by a converted copy ({}).", item.rel, item.spec.description));
+                log(format!(
+                    "Replaced {} by a converted copy ({}).",
+                    item.rel, item.spec.description
+                ));
             }
             Err(e) => {
                 let _ = std::fs::remove_file(&part);
@@ -306,7 +334,10 @@ pub fn remove_tracks(root: &Path, paths: &[PathBuf]) -> (usize, Vec<String>) {
     let mut errors = Vec::new();
     for path in paths {
         if !path.starts_with(&music) {
-            errors.push(format!("{}: refusing to delete a file outside /Music.", path.display()));
+            errors.push(format!(
+                "{}: refusing to delete a file outside /Music.",
+                path.display()
+            ));
             continue;
         }
         match std::fs::remove_file(path) {
@@ -332,7 +363,9 @@ fn itunes_name(name: &str) -> bool {
     match name.rsplit_once('.') {
         Some((stem, ext)) => {
             stem.len() == 4
-                && stem.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+                && stem
+                    .chars()
+                    .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
                 && !ext.is_empty()
                 && ext.len() <= 4
         }
@@ -347,7 +380,11 @@ fn itunes_folder(name: &str) -> bool {
 pub fn itunes_music(root: &Path) -> ItunesMusic {
     let base = root.join("iPod_Control/Music");
     let mut report = ItunesMusic::default();
-    for entry in walkdir::WalkDir::new(&base).min_depth(1).into_iter().flatten() {
+    for entry in walkdir::WalkDir::new(&base)
+        .min_depth(1)
+        .into_iter()
+        .flatten()
+    {
         if !entry.file_type().is_file() {
             continue;
         }
@@ -398,6 +435,9 @@ mod tests {
         std::fs::write(f.join("My Song.flac"), b"x").unwrap();
         let r = itunes_music(dir.path());
         assert_eq!(r.files, 2);
-        assert_eq!(r.foreign, vec!["/iPod_Control/Music/F01/My Song.flac".to_string()]);
+        assert_eq!(
+            r.foreign,
+            vec!["/iPod_Control/Music/F01/My Song.flac".to_string()]
+        );
     }
 }

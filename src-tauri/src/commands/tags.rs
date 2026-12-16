@@ -2,8 +2,8 @@
 
 use crate::state::{blocking, lock, log, AppState};
 use podsync_core::library::match_tracks;
-use podsync_core::tags::{self, TagBackup, TagEdit, TagOutcome};
 use podsync_core::sync::SyncProgress;
+use podsync_core::tags::{self, TagBackup, TagEdit, TagOutcome};
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use tauri::ipc::Channel;
@@ -22,18 +22,34 @@ pub async fn edit_tags(
 ) -> Result<TagOutcome, String> {
     blocking(move || {
         let state = app.state::<AppState>();
-        let _writing = state.writing.try_lock().map_err(|_| "Another task is still running.")?;
+        let _writing = state
+            .writing
+            .try_lock()
+            .map_err(|_| "Another task is still running.")?;
         let root = lock(&state.ipod)?.as_ref().map(|l| l.root.clone());
         let edits: Vec<_> = paths.iter().map(|p| (p.clone(), edit.clone())).collect();
         let outcome = run_tags(&app, &edits, &description, root.as_deref(), &on_progress)?;
-        log(&app, format!("{description}: changed {} of {} files ({}).{}", outcome.done, outcome.total, edit.describe().join(", "), backup_note(&outcome)));
+        log(
+            &app,
+            format!(
+                "{description}: changed {} of {} files ({}).{}",
+                outcome.done,
+                outcome.total,
+                edit.describe().join(", "),
+                backup_note(&outcome)
+            ),
+        );
         Ok(outcome)
     })
     .await
 }
 
 pub fn backup_note(outcome: &TagOutcome) -> String {
-    let mut note = outcome.backup.as_ref().map(|b| format!(" Backup {}.", b.id)).unwrap_or_default();
+    let mut note = outcome
+        .backup
+        .as_ref()
+        .map(|b| format!(" Backup {}.", b.id))
+        .unwrap_or_default();
     if outcome.cancelled {
         note.push_str(" Stopped by you.");
     }
@@ -79,13 +95,23 @@ pub fn list_tag_backups(app: AppHandle) -> Vec<TagBackup> {
 pub async fn undo_tags(app: AppHandle, id: String) -> Result<TagBackup, String> {
     blocking(move || {
         let state = app.state::<AppState>();
-        let _writing = state.writing.try_lock().map_err(|_| "Another task is still running.")?;
+        let _writing = state
+            .writing
+            .try_lock()
+            .map_err(|_| "Another task is still running.")?;
         let backup = tags::undo(&state.paths.tag_backups_dir(), &id)?;
         let mut cache = lock(&state.cache)?;
         for e in &backup.entries {
             cache.forget(&e.path);
         }
-        log(&app, format!("Undid \"{}\" for {} files.", backup.description, backup.entries.len()));
+        log(
+            &app,
+            format!(
+                "Undid \"{}\" for {} files.",
+                backup.description,
+                backup.entries.len()
+            ),
+        );
         Ok(backup)
     })
     .await
@@ -93,7 +119,11 @@ pub async fn undo_tags(app: AppHandle, id: String) -> Result<TagBackup, String> 
 
 /// For files on one side, the same songs on the other side ("ipod" or "source").
 #[tauri::command]
-pub fn match_tracks_on(app: AppHandle, paths: Vec<PathBuf>, other: String) -> Result<Vec<Option<PathBuf>>, String> {
+pub fn match_tracks_on(
+    app: AppHandle,
+    paths: Vec<PathBuf>,
+    other: String,
+) -> Result<Vec<Option<PathBuf>>, String> {
     let state = app.state::<AppState>();
     let source = lock(&state.source)?;
     let ipod = lock(&state.ipod)?;

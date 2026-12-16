@@ -30,7 +30,10 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::Focused(focused) = event {
-                window.state::<state::AppState>().focused.store(*focused, std::sync::atomic::Ordering::Relaxed);
+                window
+                    .state::<state::AppState>()
+                    .focused
+                    .store(*focused, std::sync::atomic::Ordering::Relaxed);
             }
         })
         .invoke_handler(tauri::generate_handler![

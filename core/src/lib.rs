@@ -18,13 +18,13 @@ pub mod log;
 pub mod media;
 pub mod paths;
 pub mod plan;
-pub mod progress;
 pub mod playback;
+pub mod progress;
 pub mod sanitize;
 pub mod settings;
-pub mod sysinfo;
 pub mod subject;
 pub mod sync;
+pub mod sysinfo;
 pub mod tags;
 pub mod trackorder;
 
