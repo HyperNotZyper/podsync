@@ -9,6 +9,7 @@ import { AlbumCover } from "./AlbumCover";
 import { CoverPanel } from "./CoverPanel";
 import { FixOrderSheet } from "./FixOrderSheet";
 import { IssueList } from "./IssueList";
+import { LowerQualitySheet } from "./LowerQualitySheet";
 import { SongTable } from "./SongTable";
 import { TagEditorSheet } from "./TagEditorSheet";
 
@@ -29,6 +30,7 @@ export function AlbumDetails({ album, side, actions, onFix, note, onMessage }: A
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const [editor, setEditor] = React.useState<"edit" | "merge" | null>(null);
   const [fixingOrder, setFixingOrder] = React.useState(false);
+  const [lowering, setLowering] = React.useState<string[] | null>(null);
   const split = album.issues.some((i) => i.kind === "split");
   const chosen = album.tracks.filter((t) => selected.has(t.path));
   const tracks = chosen.length ? chosen : album.tracks;
@@ -89,6 +91,11 @@ export function AlbumDetails({ album, side, actions, onFix, note, onMessage }: A
                 Fix track order…
               </Button.Root>
             )}
+            {side === "ipod" && album.issues.some((i) => i.kind === "converted") && (
+              <Button.Root size="compact" onClick={() => setLowering(chosen.map((t) => t.path))}>
+                Lower quality to save battery{chosen.length ? ` (${chosen.length})` : ""}…
+              </Button.Root>
+            )}
             <span className="text-[12px] text-body">
               {chosen.length
                 ? `${chosen.length} selected`
@@ -129,6 +136,14 @@ export function AlbumDetails({ album, side, actions, onFix, note, onMessage }: A
         <FixOrderSheet
           album={album}
           onClose={() => setFixingOrder(false)}
+          onDone={(message) => onMessage(message)}
+        />
+      )}
+      {lowering && (
+        <LowerQualitySheet
+          album={album}
+          paths={lowering}
+          onClose={() => setLowering(null)}
           onDone={(message) => onMessage(message)}
         />
       )}

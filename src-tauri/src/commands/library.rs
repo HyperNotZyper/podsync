@@ -385,3 +385,131 @@ pub async fn apply_album_fixes(
     })
     .await
 }
+
+/// The songs of an album on the iPod that a "Lower quality" action is about: the ticked ones,
+/// or all of them.
+fn songs_for_quality<'a>(
+    album: &'a podsync_core::library::Album,
+    paths: &[PathBuf],
+) -> Vec<&'a podsync_core::media::TrackInfo> {
+    album
+        .tracks
+        .iter()
+        .filter(|t| paths.is_empty() || paths.contains(&t.path))
+        .collect()
+}
+
+/// What "Lower quality to save battery" would do for an album (or some of its songs) on the iPod.
+/// The new files are built from the originals in the music folder. Writes nothing.
+#[tauri::command]
+pub async fn plan_lower_quality(
+    app: AppHandle,
+    album_id: String,
+    paths: Vec<PathBuf>,
+) -> Result<podsync_core::lowerq::LowerPlan, String> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let lib = lock(&state.ipod)?.clone().ok_or("Scan the iPod first.")?;
+        let source = lock(&state.source)?.clone().ok_or(
+            "Scan your music folder first: the new files are built from the originals there.",
+        )?;
+        let album = lib
+            .albums
+            .iter()
+            .find(|a| a.id == album_id)
+            .ok_or("That album is no longer on the iPod.")?;
+        let tracks = songs_for_quality(album, &paths);
+        Ok(podsync_core::lowerq::plan_lower_quality(
+            &lib.root,
+            &album.title,
+            &tracks,
+            &source,
+        ))
+    })
+    .await
+}
+
+/// Carries out the plan from `plan_lower_quality` after the user confirmed it. Progress goes to
+/// `on_progress`; `cancel_sync` stops it.
+#[tauri::command]
+pub async fn apply_lower_quality(
+    app: AppHandle,
+    album_id: String,
+    paths: Vec<PathBuf>,
+    on_progress: Channel<podsync_core::sync::SyncProgress>,
+) -> Result<podsync_core::lowerq::LowerReport, String> {
+    use podsync_core::sync::{Phase, SyncProgress};
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let _writing = state
+            .writing
+            .try_lock()
+            .map_err(|_| "Another task is still running.")?;
+        let lib = lock(&state.ipod)?.clone().ok_or("Scan the iPod first.")?;
+        let source = lock(&state.source)?.clone().ok_or(
+            "Scan your music folder first: the new files are built from the originals there.",
+        )?;
+        if podsync_core::device::inspect_path(&lib.root)?.read_only {
+            return Err("The iPod is mounted read-only; PodSync cannot write to it.".into());
+        }
+        let album = lib
+            .albums
+            .iter()
+            .find(|a| a.id == album_id)
+            .ok_or("That album is no longer on the iPod.")?;
+        let tracks = songs_for_quality(album, &paths);
+        let plan =
+            podsync_core::lowerq::plan_lower_quality(&lib.root, &album.title, &tracks, &source);
+        state
+            .cancel
+            .store(false, std::sync::atomic::Ordering::Relaxed);
+        let sizes: Vec<u64> = plan.items.iter().map(|i| i.size_now).collect();
+        let total: u64 = sizes.iter().sum();
+        let n = plan.items.len();
+        let mut tracker = podsync_core::progress::Tracker::new();
+        let report = podsync_core::lowerq::apply_lower_quality(
+            &lib.root,
+            &plan,
+            &tracks,
+            &state.cancel,
+            &mut |l| log(&app, l),
+            &mut |i, count, fraction| {
+                let before: u64 = sizes[..i.saturating_sub(1)].iter().sum();
+                let current = (sizes.get(i.saturating_sub(1)).copied().unwrap_or(0) as f64
+                    * fraction as f64) as u64;
+                let _ = on_progress.send(SyncProgress {
+                    phase: Phase::Convert,
+                    file: String::new(),
+                    index: i.saturating_sub(1),
+                    count,
+                    bytes_done: before + current,
+                    bytes_total: total,
+                    convert_index: i,
+                    convert_count: n,
+                    eta_secs: tracker.tick(before + current, total, i.saturating_sub(1)),
+                });
+            },
+        );
+        let mut cache = lock(&state.cache)?;
+        for item in &plan.items {
+            cache.forget(&item.ipod);
+            cache.forget(&item.ipod.with_extension("flac"));
+        }
+        log(
+            &app,
+            format!(
+                "Lowered the quality of {} of {} songs of \"{}\"{}.",
+                report.done,
+                report.total,
+                report.subject,
+                if report.cancelled {
+                    " (stopped early)"
+                } else {
+                    ""
+                }
+            ),
+        );
+        Ok(report)
+    })
+    .await
+}

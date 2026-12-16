@@ -250,7 +250,7 @@ fn dookie(ipod: &Path) -> Vec<PathBuf> {
 }
 
 #[test]
-fn a_song_the_ipod_cannot_play_offers_convert_or_remove_and_waits_for_a_choice() {
+fn a_song_the_ipod_cannot_play_offers_playable_battery_or_remove() {
     let dir = tempfile::tempdir().unwrap();
     let ipod = fake_ipod(dir.path());
     let files = dookie(&ipod);
@@ -260,9 +260,27 @@ fn a_song_the_ipod_cannot_play_offers_convert_or_remove_and_waits_for_a_choice()
     assert_eq!(p.title, "2 songs cannot be played");
     assert_eq!(
         p.options.iter().map(|o| o.id.as_str()).collect::<Vec<_>>(),
-        vec!["convert", "remove"]
+        vec!["convert", "convert-battery", "remove"]
     );
-    assert_eq!(p.default_option, None, "the user chooses");
+    assert_eq!(
+        p.default_option.as_deref(),
+        Some("convert"),
+        "Make it playable is ticked first"
+    );
+    assert_eq!(p.options[0].label, "Make it playable");
+    assert_eq!(p.options[1].label, "Save battery");
+    assert!(
+        p.options[1].preview[0].contains("16-bit/48 kHz")
+            && p.options[1].preview[0].contains("with dither"),
+        "{:?}",
+        p.options[1].preview
+    );
+    assert!(
+        p.options[0].preview.last().unwrap().contains("afterwards"),
+        "{:?}",
+        p.options[0].preview
+    );
+    assert!(p.consequence.contains("more battery"));
     assert!(p.options.iter().all(|o| !o.safe));
     assert!(
         p.options[0].preview[0]
@@ -529,4 +547,32 @@ fn a_cover_in_the_music_folder_is_offered_for_an_ipod_copy_without_one() {
         .problems
         .iter()
         .all(|p| p.id != "no-cover"));
+}
+
+/// "Save battery" turns the unplayable songs into 16-bit stereo FLAC in the same rate family.
+#[test]
+fn save_battery_makes_16_bit_stereo_flac() {
+    let dir = tempfile::tempdir().unwrap();
+    let ipod = fake_ipod(dir.path());
+    dookie(&ipod);
+    let lib = scan(&ipod);
+    let plan = plan_of(&ipod, &lib, 0);
+    let (report, _) = apply(
+        &ipod,
+        &lib,
+        &plan,
+        &[choose("unplayable", "convert-battery")],
+        &dir.path().join("backups"),
+    );
+    assert_eq!(
+        (report.converted, report.problems_fixed),
+        (2, 1),
+        "{:?}",
+        report.errors
+    );
+    let after = scan(&ipod);
+    assert!(after.albums[0].tracks.iter().all(|t| t.channels == Some(2)
+        && t.bit_depth == Some(16)
+        && t.sample_rate == Some(48_000)
+        && t.format == "FLAC"));
 }

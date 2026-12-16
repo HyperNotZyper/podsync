@@ -621,8 +621,7 @@ fn finish(
     cached: usize,
 ) -> Library {
     let mut albums = albums;
-    albums
-        .sort_by(|a, b| (norm(&a.artist), norm(&a.title)).cmp(&(norm(&b.artist), norm(&b.title))));
+    albums.sort_by_key(|a| (norm(&a.artist), norm(&a.title)));
     let tracks: Vec<&TrackInfo> = albums
         .iter()
         .flat_map(|a| a.tracks.iter())
@@ -724,6 +723,25 @@ impl SongIndex {
     /// The folder (under /Music on an iPod) holding this song, if indexed.
     pub fn find(&self, t: &TrackInfo) -> Option<String> {
         self.lookup(t).map(|(f, _)| f)
+    }
+
+    /// The original of a song on the iPod in the indexed library (the music folder): the same
+    /// song, or the WAV or AIFF that the iPod holds as a FLAC copy.
+    pub fn find_original(&self, t: &TrackInfo) -> Option<PathBuf> {
+        self.find_path(t).or_else(|| {
+            if t.format != "FLAC" {
+                return None;
+            }
+            ["WAV", "AIFF"].iter().find_map(|format| {
+                let mut key = loose_key(t);
+                key.2 = (*format).into();
+                self.loose.get(&key).and_then(|v| {
+                    v.iter()
+                        .find(|(ms, _, _)| ms.abs_diff(t.duration_ms) <= 1000)
+                        .map(|(_, _, p)| p.clone())
+                })
+            })
+        })
     }
 
     /// The file of the same song in the indexed library.

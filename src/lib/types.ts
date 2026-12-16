@@ -410,3 +410,36 @@ export interface ExtensionStatus {
   rows: ExtensionRow[];
   simulation: { missing: string[]; unknown: string[]; validIds: string[] };
 }
+
+export interface LowerItem {
+  ipod: string;
+  original: string;
+  rel: string;
+  fileName: string;
+  line: string;
+  sizeNow: number;
+  sizeAfter: number;
+}
+
+export interface LowerPlan {
+  /** A song title, the album, or "N albums". */
+  subject: string;
+  items: LowerItem[];
+  /** Songs whose original is not in the music folder; left alone. */
+  noOriginal: string[];
+  /** Songs that already are 16-bit and 48 kHz or less. */
+  alreadyLight: string[];
+  sizeNow: number;
+  sizeAfter: number;
+  summary: string;
+}
+
+export interface LowerReport {
+  subject: string;
+  done: number;
+  total: number;
+  cancelled: boolean;
+  errors: string[];
+  bytesBefore: number;
+  bytesAfter: number;
+}

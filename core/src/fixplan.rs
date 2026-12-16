@@ -113,6 +113,55 @@ pub struct FixReport {
     pub errors: Vec<String>,
 }
 
+/// One line per song a conversion would change, then a total with the expected size.
+pub fn convert_preview(
+    tracks: &[&crate::media::TrackInfo],
+    mode: crate::convert::Mode,
+) -> Vec<String> {
+    let mut lines = Vec::new();
+    let (mut now, mut after) = (0u64, 0u64);
+    for t in tracks {
+        let Some(spec) = crate::convert::spec_for(t, mode) else {
+            continue;
+        };
+        let mut line = format!(
+            "{}: Convert to {}-bit/{} kHz",
+            t.file_name,
+            spec.bits,
+            crate::convert::khz(spec.rate)
+        );
+        let mut why = Vec::new();
+        if spec.downmix {
+            line.push_str(" stereo");
+            why.push(format!(
+                "mixed down from {} channels",
+                t.channels.unwrap_or(2)
+            ));
+        } else if let (Some(rate), Some(bits)) = (t.sample_rate, t.bit_depth) {
+            line.push_str(" FLAC");
+            why.push(format!("from {bits}-bit/{} kHz", crate::convert::khz(rate)));
+        }
+        if t.bit_depth.is_some_and(|b| spec.bits < b) {
+            why.push("with dither".into());
+        }
+        if !why.is_empty() {
+            line.push_str(&format!(" ({})", why.join(", ")));
+        }
+        lines.push(line);
+        now += t.size;
+        after += crate::convert::estimate_size(t, &spec);
+    }
+    if !lines.is_empty() {
+        lines.push(format!(
+            "{}, about {} afterwards (now {})",
+            plural(lines.len(), "song", "songs"),
+            crate::plan::human_bytes(after),
+            crate::plan::human_bytes(now)
+        ));
+    }
+    lines
+}
+
 /// What the chosen fixes are about: the one song they touch, the album otherwise.
 pub fn subject_of_choices(album: &Album, chosen: &[&FixOption]) -> String {
     subject_of_paths(album, chosen.iter().flat_map(|o| o.files.iter()))
@@ -285,39 +334,31 @@ pub fn plan_fixes(
         .collect();
     if !broken.is_empty() {
         if on_ipod {
-            let mut convert = Vec::new();
             let mut remove = Vec::new();
             let mut left_alone = 0;
+            let playable = convert_preview(&broken, crate::convert::Mode::Unplayable);
+            let battery = convert_preview(&broken, crate::convert::Mode::SaveBattery);
             for t in &broken {
                 remove.push(format!("{}: remove from the iPod", t.file_name));
-                match crate::convert::spec_for(t, crate::convert::Mode::Unplayable) {
-                    Some(spec) => {
-                        let mut line = format!(
-                            "{}: Convert to {}-bit/{} kHz",
-                            t.file_name,
-                            spec.bits,
-                            crate::convert::khz(spec.rate)
-                        );
-                        if spec.downmix {
-                            line.push_str(&format!(
-                                " stereo (mixed down from {} channels)",
-                                t.channels.unwrap_or(2)
-                            ));
-                        } else if let Some(rate) = t.sample_rate {
-                            line.push_str(&format!(" (from {} kHz)", crate::convert::khz(rate)));
-                        }
-                        convert.push(line)
-                    }
-                    None => left_alone += 1,
+                if crate::convert::spec_for(t, crate::convert::Mode::Unplayable).is_none() {
+                    left_alone += 1;
                 }
             }
             let mut options = Vec::new();
-            if !convert.is_empty() {
+            if !playable.is_empty() {
                 options.push(FixOption {
                     files: Vec::new(),
                     id: "convert".into(),
-                    label: "Convert (downsample)".into(),
-                    preview: convert,
+                    label: "Make it playable".into(),
+                    preview: playable,
+                    safe: false,
+                    edits: Vec::new(),
+                });
+                options.push(FixOption {
+                    files: Vec::new(),
+                    id: "convert-battery".into(),
+                    label: "Save battery".into(),
+                    preview: battery,
                     safe: false,
                     edits: Vec::new(),
                 });
@@ -333,13 +374,13 @@ pub fn plan_fixes(
             problems.push(Problem {
                 id: "unplayable".into(),
                 title: format!("{} cannot be played", plural(broken.len(), "song", "songs")),
-                consequence: "The iPod skips these songs: they are on it but never play.".into(),
+                consequence: "The iPod skips these songs: they are on it but never play. Music above 48 kHz or above 16-bit makes the iPod convert it while playing, which uses more battery.".into(),
                 songs: broken
                     .iter()
                     .map(|t| format!("{} ({})", t.file_name, crate::media::quality_label(t)))
                     .collect(),
+                default_option: options.iter().any(|o| o.id == "convert").then(|| "convert".to_string()),
                 options,
-                default_option: None,
                 note: (left_alone > 0).then(|| {
                     format!(
                         "PodSync cannot convert {} of them; they can only be removed.",
@@ -505,7 +546,7 @@ pub fn plan_fixes(
         .collect();
     for option in problems.iter_mut().flat_map(|p| p.options.iter_mut()) {
         option.files = match option.id.as_str() {
-            "convert" => tracks
+            "convert" | "convert-battery" => tracks
                 .iter()
                 .filter(|t| {
                     broken_paths.contains(&t.path)
@@ -600,7 +641,12 @@ pub fn apply_fixes(
             merge_edit(tag_edits.entry(e.path.clone()).or_default(), &e.edit);
         }
         match option.id.as_str() {
-            "convert" => {
+            "convert" | "convert-battery" => {
+                let mode = if option.id == "convert" {
+                    crate::convert::Mode::Unplayable
+                } else {
+                    crate::convert::Mode::SaveBattery
+                };
                 let items = fixes::plan_convert_on_ipod(
                     root,
                     &crate::library::Library {
@@ -608,7 +654,7 @@ pub fn apply_fixes(
                         root: root.to_path_buf(),
                         ..Default::default()
                     },
-                    crate::convert::Mode::Unplayable,
+                    mode,
                 );
                 convert.extend(items);
             }

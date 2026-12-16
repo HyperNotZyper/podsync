@@ -216,7 +216,10 @@ pub fn unplayable_on_ipod(ipod: &Library) -> Vec<&crate::media::TrackInfo> {
 /// A song on the iPod that PodSync can replace by a converted copy.
 #[derive(Debug, Clone, PartialEq)]
 pub struct IpodConversion {
+    /// The file on the iPod that the converted copy replaces.
     pub original: PathBuf,
+    /// What is decoded: the file on the iPod, or the original in the music folder.
+    pub source: PathBuf,
     pub rel: String,
     pub spec: crate::convert::ConvertSpec,
     /// The converted file: the original's name with .flac.
@@ -239,6 +242,7 @@ pub fn plan_convert_on_ipod(
                 .unwrap_or_default();
             Some(IpodConversion {
                 original: t.path.clone(),
+                source: t.path.clone(),
                 rel,
                 spec,
                 dest,
@@ -276,7 +280,7 @@ pub fn convert_on_ipod(
             continue;
         }
         progress(i + 1, items.len(), 0.0);
-        match convert_file(&item.original, &part, &item.spec, cancel, &mut |f| {
+        match convert_file(&item.source, &part, &item.spec, cancel, &mut |f| {
             progress(i + 1, items.len(), f)
         }) {
             Ok(_) => {}

@@ -16,6 +16,7 @@ pub mod fixes;
 pub mod fixplan;
 pub mod library;
 pub mod log;
+pub mod lowerq;
 pub mod media;
 pub mod paths;
 pub mod plan;

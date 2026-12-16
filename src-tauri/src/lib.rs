@@ -61,6 +61,8 @@ pub fn run() {
             library::fix_track_order,
             library::plan_album_fixes,
             library::apply_album_fixes,
+            library::plan_lower_quality,
+            library::apply_lower_quality,
             sync::plan_sync,
             sync::run_sync,
             sync::cancel_sync,

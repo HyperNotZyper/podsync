@@ -158,6 +158,14 @@ Actions → Variables). No secret of your own is needed.
   Only FLAC, WAV and AIFF can be converted; other formats are skipped. The optional **Save battery**
   setting also converts songs above 16-bit / 48 kHz. Songs already on the iPod that cannot play get
   a **Convert** or **Remove from iPod** fix on the Device screen, always after confirmation.
+  In the Fix dialog an unplayable song offers **Make it playable** (the default: only as far down as
+  the iPod needs), **Save battery** (16-bit FLAC at 44.1 or 48 kHz, in the same rate family as the
+  original, with dither when going from 24 to 16 bit), **Leave it as it is** or **Remove from iPod**,
+  each with a preview and the expected size. Music above 48 kHz or 16-bit makes the iPod convert while
+  playing, which costs battery. **Lower quality to save battery…** on an album or the ticked songs
+  rebuilds them from the ORIGINALS in your music folder (never from the copy on the iPod, never
+  modifying the originals); songs whose original is not found are left alone. There is no Undo for
+  conversions: the originals stay in your music folder, so you can re-sync or convert again.
 - **Track order**: when TRACKNUMBER is missing or doubled, PodSync reads it from the file name
   (`001_`, `01 - `, `1-03`, `CD2 05`) when that is clear. The preview shows "Track number from file
   name: 001 → 1"; only the iPod copy is tagged. Albums already on the iPod get **Fix track order**
