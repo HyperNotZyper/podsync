@@ -232,3 +232,17 @@ Legend: done = implemented, tested and seen in the running app; partial = someth
    (udisks2 is now a dependency, libayatana-appindicator added to the build lists).
 8. **Delivery**: checks green: cargo test --workspace, clippy, typecheck, Biome, Vitest (36), Python
    (11). Waiting: your review of the screenshots and the diff before any commit.
+
+## Task 7: progress, ETA, Cancel, faster tag writes, Fix dialog
+
+| Item | Status |
+| --- | --- |
+| Progress "Saving n of m songs…" for every write on the iPod | Done |
+| ETA from written bytes (moving average; "Estimating…" first), shared by sync, convert, tags and Fix | Done |
+| Cancel restores the file in progress; finished files stay and can be undone | Done |
+| Sync Log: one line per file (changes, time, in place or whole file) | Done |
+| Faster FLAC tag writes (in place via PADDING, iPod copies only) | Done; measured 211 MB → 0.2 MB written for 22 files on local disk; USB speed not measured |
+| Fix dialog with per-problem preview, choices, summary, Undo | Done |
+| Album detail shows the iPod copy; screens refresh after every write; scans de-duplicated | Done |
+
+Not improved: MP3/M4A/Opus tags still use a normal full write; FLAC files without enough padding are rewritten once, then keep 16 KiB padding; real USB timing and Windows were not tested.
