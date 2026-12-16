@@ -70,6 +70,9 @@ pub struct FixPlan {
     pub title: String,
     pub side: Side,
     pub problems: Vec<Problem>,
+    /// A cover.jpg in the music folder for the same album, used when the iPod copy has none.
+    #[serde(skip)]
+    pub source_cover: Option<std::path::PathBuf>,
 }
 
 impl FixPlan {
@@ -159,7 +162,7 @@ fn merge_edits(album: &Album) -> (Vec<PathEdit>, Vec<String>) {
 
 /// What is wrong with an album and how it can be fixed. `installed` is the set of extension ids
 /// on the iPod (`None` when it is not known, which says nothing about extensions).
-pub fn plan_fixes(album: &Album, side: Side, root: Option<&Path>, installed: Option<&BTreeSet<String>>) -> FixPlan {
+pub fn plan_fixes(album: &Album, side: Side, root: Option<&Path>, installed: Option<&BTreeSet<String>>, source_cover: Option<&Path>) -> FixPlan {
     let mut problems = Vec::new();
     let tracks = &album.tracks;
     let on_ipod = side == Side::Ipod;
@@ -313,12 +316,13 @@ pub fn plan_fixes(album: &Album, side: Side, root: Option<&Path>, installed: Opt
             note: Some("Choose the cover with “Choose other cover…” in the album.".into()),
         });
     } else if album.cover_file.is_none() && album.issue(&IssueKind::NoCover).is_some() {
-        let source = default_cover(album);
+        let source = default_cover(album).or_else(|| source_cover.map(|p| CoverSource::File { path: p.to_path_buf() }));
+        let from_music = album.tracks.iter().all(|t| t.pictures.is_empty()) && source_cover.is_some();
         let can = on_ipod && source.is_some() && album.folder.is_some();
         problems.push(Problem {
             id: "no-cover".into(),
-            title: "No cover.jpg".into(),
-            consequence: "The album shows without a cover on the iPod.".into(),
+            title: if on_ipod { "No cover.jpg in the iPod folder".into() } else { "No cover.jpg".into() },
+            consequence: if from_music { "The copy on the iPod has no cover.jpg, so the album shows without a cover. Your music folder has one.".into() } else { "The album shows without a cover on the iPod.".into() },
             songs: Vec::new(),
             options: if can {
                 vec![FixOption {
@@ -398,7 +402,7 @@ pub fn plan_fixes(album: &Album, side: Side, root: Option<&Path>, installed: Opt
         }
     }
 
-    FixPlan { album_id: album.id.clone(), title: album.title.clone(), side, problems }
+    FixPlan { album_id: album.id.clone(), title: album.title.clone(), side, problems, source_cover: source_cover.map(Path::to_path_buf) }
 }
 
 fn merge_edit(into: &mut TagEdit, from: &TagEdit) {
@@ -556,7 +560,7 @@ pub fn apply_fixes(
     if let Some(kind) = cover {
         if !report.cancelled {
             let result = if kind == "cover" {
-                let source = default_cover(album).ok_or("No picture was found to make a cover from.");
+                let source = default_cover(album).or_else(|| plan.source_cover.as_ref().map(|p| CoverSource::File { path: p.clone() })).ok_or("No picture was found to make a cover from.");
                 source
                     .map_err(|e| e.to_string())
                     .and_then(|s: CoverSource| fixes::set_ipod_cover(album, s, false))

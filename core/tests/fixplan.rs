@@ -20,7 +20,7 @@ fn ext(ipod: &Path) -> std::collections::BTreeSet<String> {
 }
 
 fn plan_of(ipod: &Path, lib: &Library, i: usize) -> FixPlan {
-    plan_fixes(&lib.albums[i], Side::Ipod, Some(ipod), Some(&ext(ipod)))
+    plan_fixes(&lib.albums[i], Side::Ipod, Some(ipod), Some(&ext(ipod)), None)
 }
 
 fn apply(ipod: &Path, lib: &Library, plan: &FixPlan, choices: &[Choice], backups: &Path) -> (podsync_core::fixplan::FixReport, Vec<String>) {
@@ -88,7 +88,7 @@ fn fixing_the_track_numbers_writes_them_with_one_backup_and_undo_puts_them_back(
     let tracks: Vec<_> = after.albums.iter().flat_map(|a| a.tracks.iter()).map(|t| (t.file_name.clone(), t.track)).collect();
     assert!(tracks.contains(&("001_DEMON'S_SHOT.flac".to_string(), Some(1))));
     assert!(tracks.contains(&("003_NIGHT.flac".to_string(), Some(3))));
-    assert!(plan_fixes(&after.albums[0], Side::Ipod, Some(&ipod), Some(&ext(&ipod))).problems.iter().all(|p| p.id != "track-numbers"));
+    assert!(plan_fixes(&after.albums[0], Side::Ipod, Some(&ipod), Some(&ext(&ipod)), None).problems.iter().all(|p| p.id != "track-numbers"));
 
     // Undo.
     let id = report.backup.unwrap().id;
@@ -110,7 +110,7 @@ fn several_fixes_make_one_backup_and_leave_nothing_to_fix() {
     assert_eq!(std::fs::read_dir(dir.path().join("backups")).unwrap().count(), 1, "one backup for all tag changes");
     let after = scan(&ipod);
     assert_eq!(after.albums.len(), 1, "the iPod no longer splits the album");
-    let again = plan_fixes(&after.albums[0], Side::Ipod, Some(&ipod), Some(&ext(&ipod)));
+    let again = plan_fixes(&after.albums[0], Side::Ipod, Some(&ipod), Some(&ext(&ipod)), None);
     assert!(again.problems.iter().all(|p| p.options.is_empty()), "{:?}", again.problems.iter().map(|p| &p.id).collect::<Vec<_>>());
 }
 
@@ -182,7 +182,7 @@ fn a_new_album_gets_tag_fixes_it_can_keep_for_the_sync() {
         cd_flac(&source.join(format!("Al/{n:02} s.flac")), Tags { title: "s", artist: "A", album: Some("Al"), album_artist: if n == 1 { None } else { Some("A") }, compilation: n == 3, track: n, ..Default::default() });
     }
     let lib = podsync_core::library::scan_source(&source, &mut ScanCache::default(), &mut |_| {});
-    let plan = plan_fixes(&lib.albums[0], Side::Source, None, None);
+    let plan = plan_fixes(&lib.albums[0], Side::Source, None, None, None);
     let split = plan.problems.iter().find(|p| p.id == "split").unwrap();
     assert!(!split.options[0].edits.is_empty(), "the edits are there for the sync to apply");
 }
@@ -205,4 +205,37 @@ fn stopping_a_fix_says_what_was_done_and_what_was_not() {
     assert_eq!(report.files_changed, 1);
     assert!(report.not_done.iter().any(|l| l.contains("were left as they were")), "{:?}", report.not_done);
     assert_eq!(report.problems_fixed, 0);
+}
+
+/// The iPod copy has no cover but the music folder has a cover.jpg: the dialog says it is the
+/// iPod copy that lacks one, offers the music folder's picture, and writes a safe cover.jpg.
+#[test]
+fn a_cover_in_the_music_folder_is_offered_for_an_ipod_copy_without_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let ipod = fake_ipod(dir.path());
+    soundtrack(&ipod);
+    let music = dir.path().join("music");
+    std::fs::create_dir_all(&music).unwrap();
+    let source_cover = music.join("cover.jpg");
+    std::fs::write(&source_cover, png(600, 600, [10, 20, 30])).unwrap();
+    let lib = scan(&ipod);
+    let album = &lib.albums[0];
+
+    let without = plan_fixes(album, Side::Ipod, Some(&ipod), Some(&ext(&ipod)), None);
+    let p = without.problems.iter().find(|p| p.id == "no-cover").unwrap();
+    assert!(p.options.is_empty(), "nothing to copy when no cover exists anywhere");
+
+    let plan = plan_fixes(album, Side::Ipod, Some(&ipod), Some(&ext(&ipod)), Some(&source_cover));
+    let p = plan.problems.iter().find(|p| p.id == "no-cover").unwrap();
+    assert!(p.title.contains("iPod folder"), "{}", p.title);
+    assert!(p.consequence.contains("Your music folder has one"), "{}", p.consequence);
+    assert_eq!(p.options[0].id, "cover");
+    assert!(p.options[0].preview[0].contains("cover.jpg"), "{:?}", p.options[0].preview);
+    assert!(!ipod.join("Music/Drunken Goddess Reflux SOUNDTRACK/cover.jpg").exists());
+
+    let (report, _) = apply(&ipod, &lib, &plan, &[choose("no-cover", "cover")], &dir.path().join("backups"));
+    assert_eq!(report.covers, 1, "{report:?}");
+    let written = std::fs::read(ipod.join("Music/Drunken Goddess Reflux SOUNDTRACK/cover.jpg")).unwrap();
+    assert!(podsync_core::cover::shows_well(&written));
+    assert!(plan_of(&ipod, &scan(&ipod), 0).problems.iter().all(|p| p.id != "no-cover"));
 }

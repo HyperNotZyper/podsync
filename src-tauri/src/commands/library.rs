@@ -200,9 +200,17 @@ pub async fn plan_album_fixes(app: AppHandle, album_id: String, side: podsync_co
         };
         let album = lib.and_then(|l| l.albums.iter().find(|a| a.id == album_id)).ok_or("That album is no longer in the library; press Refresh.")?;
         let installed = root.as_ref().filter(|r| r.join("Reprise/Extensions").is_dir()).map(|r| podsync_core::checks::installed_extensions(r));
-        Ok(podsync_core::fixplan::plan_fixes(album, side, root.as_deref(), installed.as_ref()))
+        let source_cover = music_folder_cover(source.as_ref(), album);
+        Ok(podsync_core::fixplan::plan_fixes(album, side, root.as_deref(), installed.as_ref(), source_cover.as_deref()))
     })
     .await
+}
+
+/// The cover.jpg the music folder has for the same album (same artist and title), for an
+/// iPod copy that has none.
+fn music_folder_cover(source: Option<&podsync_core::library::Library>, album: &podsync_core::library::Album) -> Option<std::path::PathBuf> {
+    let same = |a: &str, b: &str| a.trim().to_lowercase() == b.trim().to_lowercase();
+    source?.albums.iter().find(|a| same(&a.title, &album.title) && same(&a.artist, &album.artist)).and_then(|a| a.cover_file.clone())
 }
 
 /// Carries out the fixes the user ticked for an album on the iPod. Progress goes to
@@ -223,7 +231,8 @@ pub async fn apply_album_fixes(
         }
         let album = lib.albums.iter().find(|a| a.id == album_id).ok_or("That album is no longer on the iPod.")?;
         let installed = lib.root.join("Reprise/Extensions").is_dir().then(|| podsync_core::checks::installed_extensions(&lib.root));
-        let plan = podsync_core::fixplan::plan_fixes(album, podsync_core::fixplan::Side::Ipod, Some(&lib.root), installed.as_ref());
+        let source_cover = music_folder_cover(lock(&state.source)?.as_ref(), album);
+        let plan = podsync_core::fixplan::plan_fixes(album, podsync_core::fixplan::Side::Ipod, Some(&lib.root), installed.as_ref(), source_cover.as_deref());
         state.cancel.store(false, std::sync::atomic::Ordering::Relaxed);
         log(&app, format!("Fixing \"{}\": {} chosen.", album.title, choices.len()));
         let report = podsync_core::fixplan::apply_fixes(&lib.root, album, &plan, &choices, &state.paths.tag_backups_dir(), &state.cancel, &mut |l| log(&app, l), &mut |p| {
