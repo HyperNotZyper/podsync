@@ -67,8 +67,9 @@ pnpm tauri build --bundles nsis,msi                         # Windows
 ```
 
 They are written to `target/release/bundle/`. `NO_STRIP=true` is needed on Arch, because the
-bundler's `strip` does not understand Arch's newer binaries. Pushing a tag `vX.Y.Z` builds all of
-them (and the Arch package) in GitHub Actions and attaches them to a draft release.
+bundler's `strip` does not understand Arch's newer binaries. Releases are built automatically in
+GitHub Actions (see "Releases and versions" below); a run can also be started by hand from
+Actions → Release.
 
 ## Releases and versions
 
@@ -98,12 +99,6 @@ To run it by hand: Actions → Release → *Run workflow*. With *dry run* on (th
 which version would come out; *bump* forces patch, minor or major. Automatic releases on a push are
 only on when the repository variable `RELEASES_ENABLED` is `true` (Settings → Secrets and variables →
 Actions → Variables). No secret of your own is needed.
-
-Install the Arch package with:
-
-```sh
-sudo pacman -U podsync-*.pkg.tar.zst
-```
 
 ## Using it
 
