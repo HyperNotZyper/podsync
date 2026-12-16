@@ -21,9 +21,7 @@ pub fn run() {
         .manage(state::AppState::new())
         .manage(misc::CoverCache::default())
         .setup(|app| {
-            // The window starts hidden so the header bar is in place before it is drawn.
             if let Some(window) = app.get_webview_window("main") {
-                linux_window::header_bar(&window);
                 window.show()?;
             }
             watcher::start_devices(app.handle().clone());

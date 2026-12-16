@@ -1,11 +1,10 @@
-//! The window frame and graphics settings of the RepriseOS Installer (GPL-3.0), so PodSync looks
-//! the same on Linux.
+//! Linux graphics and theme settings, taken from the RepriseOS Installer (GPL-3.0).
 //!
-//! The installer is built with tao 0.35, which on Wayland gives every window a native GTK header
-//! bar (centered bold title, no icon) and so asks the compositor for client-side decorations. tao
-//! 0.36 and later dropped that header bar, which makes KWin draw its own frame instead. `header_bar`
-//! puts the same GTK header bar back. The installer's AppImage also runs GTK with the Adwaita theme
-//! in the system's light or dark variant; `configure` does the same when nobody chose a theme.
+//! PodSync uses the normal system window frame: KDE, GNOME and others draw the title bar and the
+//! minimize, maximize and close buttons themselves, with the user's theme. (An earlier version
+//! added its own GTK header bar on Wayland; its buttons overlapped under KDE themes.) The
+//! installer's AppImage runs GTK with the Adwaita theme in the system's light or dark variant;
+//! `configure` does the same when nobody chose a theme.
 
 /// Apply before Tauri/GTK starts threads or creates a display.
 pub fn configure() {
@@ -65,38 +64,4 @@ fn prefers_dark() -> bool {
         .args(["get", "org.gnome.desktop.interface", "color-scheme"])
         .output()
         .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).contains("prefer-dark"))
-}
-
-/// Gives the window the installer's GTK header bar on Wayland. Call before the window is shown.
-pub fn header_bar(window: &tauri::WebviewWindow) {
-    #[cfg(target_os = "linux")]
-    {
-        use gtk::prelude::*;
-        let Ok(gtk_window) = window.gtk_window() else {
-            return;
-        };
-        if !gtk_window.display().backend().is_wayland() || gtk_window.is_realized() {
-            return;
-        }
-        let title = window.title().unwrap_or_default();
-        let header = gtk::HeaderBar::builder()
-            .show_close_button(true)
-            .decoration_layout("menu:minimize,maximize,close")
-            .title(title.as_str())
-            .build();
-        let event_box = gtk::EventBox::new();
-        event_box.set_above_child(true);
-        event_box.set_visible(true);
-        event_box.set_can_focus(false);
-        event_box.add(&header);
-        gtk_window.set_titlebar(Some(&event_box));
-        header.show_all();
-        // In the installer (tao 0.35) the window height includes the header bar; GTK adds it
-        // on top of the default size, so take it off again.
-        let (width, height) = gtk_window.default_size();
-        let (_, header_height) = event_box.preferred_height();
-        gtk_window.set_default_size(width, (height - header_height).max(1));
-    }
-    #[cfg(not(target_os = "linux"))]
-    let _ = window;
 }
