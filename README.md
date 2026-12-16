@@ -81,13 +81,13 @@ ffmpeg, flac or sox is needed.
 | | Linux | Windows |
 | --- | --- | --- |
 | Web view | `webkit2gtk-4.1` | WebView2 (already part of Windows 10/11; the installer fetches it if missing) |
-| Mount and eject the iPod | `udisks2` | nothing |
+| Mount and eject the iPod (optional) | `udisks2` | nothing |
 | Arch / CachyOS | `sudo pacman -S webkit2gtk-4.1 gtk3 udisks2` | |
 | Debian / Ubuntu | `sudo apt install libwebkit2gtk-4.1-0 libgtk-3-0 udisks2` | |
 | Fedora | `sudo dnf install webkit2gtk4.1 gtk3 udisks2` | |
 | Windows | | `winget install Microsoft.EdgeWebView2Runtime` |
 
-The `.deb`, `.rpm` and Arch packages pull these in themselves.
+The `.deb` and `.rpm` packages pull in the web view and GTK themselves and recommend `udisks2`; the Arch package lists `udisks2` as an optional dependency. Without it PodSync still works with an iPod your system mounted, and the Device screen says that Mount and Eject need udisks2.
 
 **To build from source**
 
@@ -179,8 +179,12 @@ Actions → Variables). No secret of your own is needed.
   Downloads, and the folders of Tidal, tidal-dl-ng, streamrip, Soulseek and Nicotine+), shows what it
   found with file counts, and lets you pick one or more. It never searches the whole disk. Chosen
   folders are watched: new albums appear as *New* without pressing Refresh.
-- **The iPod:** PodSync notices it being plugged in or removed, mounts it through udisks when it is
-  connected but not mounted (Linux), and remembers the one you used by its FireWire GUID or volume id.
+- **The iPod:** PodSync notices it being plugged in or removed. On Linux it talks to udisks2 on the
+  D-Bus (no `sudo`, no `pkexec`, never fsck or format) and only ever touches a USB drive whose vendor
+  is "Apple" and whose model starts with "iPod" and whose music partition is clear. A connected but
+  unmounted iPod shows "iPod found but not mounted" with a **Mount** button (and "Mount my iPod
+  automatically", on by default). **Eject** unmounts without force and ejects; a busy iPod is
+  reported and left alone, and remembers the one you used by its FireWire GUID or volume id.
   With several iPods you choose. Model and serial number are shown on the Device screen; the
   "RepriseOS extensions" check lists what your music needs and what is missing; songs whose extension is missing are marked.
 - **When an iPod appears,** PodSync shows "N new albums ready to sync" with a **Sync** button, which

@@ -103,6 +103,8 @@ export function createMockBackend(options: MockOptions = {}): Mock {
     list_devices: () => (withDevice ? [demoDevice] : []),
     device_info: () => demoDevice,
     device_checks: () => demoChecks,
+    udisks_status: () => ({ supported: true, available: true, ipods: [], hint: null }),
+    mount_ipod_now: () => "/run/media/demo/IPOD",
     extension_status: () => ({
       rows: [
         [

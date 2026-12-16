@@ -3,6 +3,8 @@
 mod commands;
 mod linux_window;
 mod state;
+#[cfg(target_os = "linux")]
+mod udisks_dbus;
 mod watcher;
 
 use commands::{device, library, misc, sync, tags};
@@ -47,6 +49,8 @@ pub fn run() {
             device::device_info,
             device::device_checks,
             device::extension_status,
+            device::udisks_status,
+            device::mount_ipod_now,
             device::run_fix,
             device::convert_unplayable,
             device::eject,

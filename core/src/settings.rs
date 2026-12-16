@@ -18,6 +18,8 @@ pub struct Settings {
     pub last_ipod: Option<PathBuf>,
     /// The iPod used last, by its stable id (FireWire GUID or volume id), not by mount path.
     pub last_ipod_id: Option<String>,
+    /// Mount an iPod that is plugged in but not mounted (Linux, through udisks2). On by default.
+    pub auto_mount: bool,
     /// Sync new albums as soon as an iPod is plugged in (off by default).
     pub auto_sync: bool,
     /// After such an automatic sync, eject the iPod safely (off by default).
@@ -42,6 +44,7 @@ impl Default for Settings {
             sources_chosen: false,
             last_ipod: None,
             last_ipod_id: None,
+            auto_mount: true,
             auto_sync: false,
             auto_eject: false,
             overwrite_covers: false,

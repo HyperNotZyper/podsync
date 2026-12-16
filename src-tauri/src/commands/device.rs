@@ -240,6 +240,87 @@ pub async fn convert_unplayable(
     .await
 }
 
+/// What UDisks2 says about iPods: whether it is there at all, and the iPods it sees with their
+/// mount state. Read-only. Without UDisks2 (or off Linux) `available` is false and the Device
+/// screen hides its Mount and Eject buttons.
+#[tauri::command]
+pub async fn udisks_status() -> Result<UdisksStatus, String> {
+    blocking(|| {
+        #[cfg(target_os = "linux")]
+        {
+            let ud = crate::udisks_dbus::ZbusUdisks;
+            Ok(match podsync_core::udisks::find_ipods(&ud) {
+                Ok(ipods) => UdisksStatus {
+                    supported: true,
+                    available: true,
+                    ipods,
+                    hint: None,
+                },
+                Err(e) => UdisksStatus {
+                    supported: true,
+                    available: false,
+                    ipods: Vec::new(),
+                    hint: Some(e.message()),
+                },
+            })
+        }
+        #[cfg(not(target_os = "linux"))]
+        Ok(UdisksStatus {
+            supported: false,
+            available: false,
+            ipods: Vec::new(),
+            hint: None,
+        })
+    })
+    .await
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UdisksStatus {
+    /// Linux: PodSync mounts and ejects through udisks2.
+    pub supported: bool,
+    pub available: bool,
+    pub ipods: Vec<podsync_core::udisks::FoundIpod>,
+    pub hint: Option<String>,
+}
+
+/// Mounts the iPod the Device screen offered, through UDisks2. Never forces anything and never
+/// asks for administrator rights; a refusal is returned as a message.
+#[tauri::command]
+pub async fn mount_ipod_now(app: AppHandle, drive: String) -> Result<String, String> {
+    blocking(move || {
+        #[cfg(target_os = "linux")]
+        {
+            use podsync_core::udisks::{find_ipods, mount_ipod};
+            let ud = crate::udisks_dbus::ZbusUdisks;
+            let found = find_ipods(&ud).map_err(|e| e.message())?;
+            let item = found
+                .iter()
+                .find(|f| f.drive == drive)
+                .ok_or("The iPod is not connected any more.")?;
+            if item.device.is_none() {
+                return Err("PodSync cannot tell which partition holds the music, so it does not mount anything. Mount the iPod with your file manager.".into());
+            }
+            // A mount the user asks for is not a leftover from an eject.
+            if let Some(device) = &item.device {
+                lock(&app.state::<AppState>().ejected)?.retain(|d| d != device);
+            }
+            let at = mount_ipod(&ud, item)
+                .map_err(|e| e.message())?
+                .ok_or("The iPod could not be mounted.")?;
+            log(&app, format!("Mounted the iPod at {}.", at.display()));
+            Ok(at.display().to_string())
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = (&app, &drive);
+            Err("Mounting is only done by PodSync on Linux; your system mounts the iPod itself.".into())
+        }
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn eject(app: AppHandle, root: PathBuf) -> Result<(), String> {
     blocking(move || {
@@ -257,7 +338,7 @@ pub async fn eject(app: AppHandle, root: PathBuf) -> Result<(), String> {
         if let Some(partition) = &partition {
             lock(&state.ejected)?.push(partition.clone());
         }
-        device::eject(&root).inspect_err(|e| log(&app, format!("Eject failed: {e}")))?;
+        eject_now(&root).inspect_err(|e| log(&app, format!("Eject failed: {e}")))?;
         *lock(&state.ipod)? = None;
         log(
             &app,
@@ -266,6 +347,34 @@ pub async fn eject(app: AppHandle, root: PathBuf) -> Result<(), String> {
         Ok(())
     })
     .await
+}
+
+/// Unmounts and ejects. On Linux through UDisks2, without force: a busy iPod is reported and
+/// stays as it is. Elsewhere the platform's own way.
+fn eject_now(root: &std::path::Path) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    {
+        use podsync_core::udisks::{drive_of_mount, eject_ipod};
+        let ud = crate::udisks_dbus::ZbusUdisks;
+        let drive = drive_of_mount(&ud, root)
+            .map_err(|e| e.message())?
+            .ok_or("PodSync could not tell that this folder is an iPod's drive, so it does not eject it. Use your file manager.")?;
+        // SAFETY: sync(2) has no preconditions.
+        unsafe { libc_sync() };
+        eject_ipod(&ud, &drive).map_err(|e| e.message())
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        device::eject(root)
+    }
+}
+
+#[cfg(target_os = "linux")]
+unsafe fn libc_sync() {
+    unsafe extern "C" {
+        fn sync();
+    }
+    unsafe { sync() }
 }
 
 /// Remembers the iPod for next time.

@@ -29,6 +29,7 @@ pub mod sync;
 pub mod sysinfo;
 pub mod tags;
 pub mod trackorder;
+pub mod udisks;
 
 /// Errors are plain sentences: they end up in the GUI and in the sync log.
 pub type Result<T> = std::result::Result<T, String>;

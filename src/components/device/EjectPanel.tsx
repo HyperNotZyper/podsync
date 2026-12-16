@@ -1,4 +1,5 @@
 import React from "react";
+import { useUdisks } from "../../hooks/useUdisks";
 import { errorText } from "../../lib/backend";
 import { ejectIpod, useApp } from "../../lib/store";
 import { Button } from "../ui/Button";
@@ -8,15 +9,26 @@ export function EjectPanel({ compact = false }: { compact?: boolean }) {
   const { device, ejected } = useApp();
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [udisks] = useUdisks(false);
 
   if (ejected && !device) {
     return (
       <p role="status" className="text-[13px] text-ok">
-        Ejected. Unplug the iPod; Folder Sync now imports the new music.
+        Ejected. The iPod may now import your changes (RepriseOS Folder Sync). Wait until it shows
+        its normal menu before unplugging.
       </p>
     );
   }
   if (!device) return null;
+  // Linux without udisks2: no Eject button, a short hint instead.
+  if (udisks?.supported && !udisks.available) {
+    return (
+      <p className="text-[12.5px] text-body">
+        Install and start udisks2 to eject the iPod from PodSync, or eject it with your file
+        manager.
+      </p>
+    );
+  }
   return (
     <div className={compact ? "" : "text-center"}>
       <Button.Root

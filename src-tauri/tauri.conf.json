@@ -50,7 +50,8 @@
         "bundleMediaFramework": false
       },
       "deb": {
-        "depends": ["libwebkit2gtk-4.1-0", "libgtk-3-0", "udisks2"],
+        "depends": ["libwebkit2gtk-4.1-0", "libgtk-3-0"],
+        "recommends": ["udisks2"],
         "section": "sound",
         "desktopTemplate": "../packaging/podsync.desktop",
         "files": {
@@ -60,7 +61,8 @@
         }
       },
       "rpm": {
-        "depends": ["webkit2gtk4.1", "gtk3", "udisks2"],
+        "depends": ["webkit2gtk4.1", "gtk3"],
+        "recommends": ["udisks2"],
         "desktopTemplate": "../packaging/podsync.desktop",
         "files": {
           "/usr/share/icons/hicolor/64x64/apps/podsync.png": "icons/64x64.png",

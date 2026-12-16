@@ -76,6 +76,7 @@ export const initialState: AppState = {
     sourcesChosen: false,
     lastIpod: null,
     lastIpodId: null,
+    autoMount: true,
     autoSync: false,
     autoEject: false,
     overwriteCovers: false,
@@ -552,7 +553,9 @@ export async function setCoverOptions(
 }
 
 /** Saves the "when an iPod is plugged in" choices. Automatic ejecting only follows automatic sync. */
-export async function setAutoOptions(patch: Partial<Pick<Settings, "autoSync" | "autoEject">>) {
+export async function setAutoOptions(
+  patch: Partial<Pick<Settings, "autoSync" | "autoEject" | "autoMount">>,
+) {
   set((s) => {
     const next = { ...s.settings, ...patch };
     if (!next.autoSync) next.autoEject = false;

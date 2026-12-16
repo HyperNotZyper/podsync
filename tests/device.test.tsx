@@ -43,7 +43,11 @@ describe("Device", () => {
   it("ejects the iPod", async () => {
     const { user, mock } = await renderApp("device");
     await user.click(await screen.findByRole("button", { name: "Eject safely" }));
-    expect(await screen.findByText(/Ejected\. Unplug the iPod/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        /The iPod may now import your changes \(RepriseOS Folder Sync\)\. Wait until it shows its normal menu before unplugging/,
+      ),
+    ).toBeInTheDocument();
     expect(mock.calls.some((c) => c.command === "eject")).toBe(true);
   });
 
@@ -118,5 +122,78 @@ describe("Device", () => {
     });
     expect(await screen.findByText(/Simulating missing extensions: opus/)).toBeInTheDocument();
     expect(screen.getByText(/Missing \(simulated\)/)).toBeInTheDocument();
+  });
+
+  it("offers Mount for an iPod that is found but not mounted, and mounts only on the click", async () => {
+    const { user, mock } = await renderApp("device", {
+      device: false,
+      handlers: {
+        udisks_status: () => ({
+          supported: true,
+          available: true,
+          ipods: [{ drive: "/drives/ipod", model: "iPod", device: "/dev/sdb2", mountedAt: null }],
+          hint: null,
+        }),
+      },
+    });
+    expect(await screen.findByText(/iPod found but not mounted/)).toBeInTheDocument();
+    expect(mock.calls.some((c) => c.command === "mount_ipod_now")).toBe(false);
+    await user.click(screen.getByRole("button", { name: "Mount" }));
+    await waitFor(() =>
+      expect(mock.calls.find((c) => c.command === "mount_ipod_now")?.args).toEqual({
+        drive: "/drives/ipod",
+      }),
+    );
+  });
+
+  it("shows a refusal from the system as a message", async () => {
+    const { user } = await renderApp("device", {
+      device: false,
+      handlers: {
+        udisks_status: () => ({
+          supported: true,
+          available: true,
+          ipods: [{ drive: "/d", model: "iPod", device: "/dev/sdb2", mountedAt: null }],
+          hint: null,
+        }),
+        mount_ipod_now: () => {
+          throw "Your system did not allow this (polkit: no). PodSync never asks for administrator rights.";
+        },
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: "Mount" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /never asks for administrator rights/,
+    );
+  });
+
+  it("hides Mount and Eject and says why when udisks2 is not there", async () => {
+    await renderApp("device", {
+      handlers: {
+        udisks_status: () => ({
+          supported: true,
+          available: false,
+          ipods: [],
+          hint: "udisks2 is not available (no bus). Install and start udisks2 to mount and eject the iPod.",
+        }),
+      },
+    });
+    expect(
+      await screen.findByText(/Install and start udisks2 to eject the iPod/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Eject safely" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Mount" })).toBeNull();
+  });
+
+  it("saves the Mount my iPod automatically setting", async () => {
+    const { user, mock } = await renderApp("device");
+    const box = await screen.findByRole("checkbox", { name: "Mount my iPod automatically" });
+    expect(box).toBeChecked();
+    await user.click(box);
+    await waitFor(() =>
+      expect(mock.calls.find((c) => c.command === "save_settings")?.args).toMatchObject({
+        settings: { autoMount: false },
+      }),
+    );
   });
 });

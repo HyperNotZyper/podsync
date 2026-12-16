@@ -379,6 +379,8 @@ export interface Settings {
   sourcesChosen: boolean;
   lastIpod: string | null;
   lastIpodId: string | null;
+  /** Mount an iPod that is plugged in but not mounted (Linux). */
+  autoMount?: boolean;
   autoSync: boolean;
   autoEject: boolean;
   overwriteCovers: boolean;
@@ -442,4 +444,21 @@ export interface LowerReport {
   errors: string[];
   bytesBefore: number;
   bytesAfter: number;
+}
+
+export interface FoundIpod {
+  drive: string;
+  model: string;
+  /** The data partition, such as /dev/sdb2; null when it is not clear which. */
+  device: string | null;
+  mountedAt: string | null;
+}
+
+export interface UdisksStatus {
+  /** Linux: PodSync mounts and ejects through udisks2. */
+  supported: boolean;
+  /** udisks2 answers on the system bus. */
+  available: boolean;
+  ipods: FoundIpod[];
+  hint: string | null;
 }

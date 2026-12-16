@@ -50,7 +50,46 @@ pub fn start_devices(app: AppHandle) {
     });
 }
 
+/// Mounts iPods that are plugged in but not mounted, once per plug-in, and says so when it
+/// fails. On Linux this goes through UDisks2 on the D-Bus and only when "Mount my iPod
+/// automatically" is on; the Device screen has a Mount button either way.
+#[cfg(target_os = "linux")]
+fn mount_connected(app: &AppHandle, tried: &mut Vec<String>) {
+    use podsync_core::udisks::{find_ipods, mount_ipod};
+    let state = app.state::<AppState>();
+    if !lock(&state.settings).is_ok_and(|s| s.auto_mount) {
+        return;
+    }
+    let ud = crate::udisks_dbus::ZbusUdisks;
+    let Ok(found) = find_ipods(&ud) else { return };
+    let waiting: Vec<_> = found.into_iter().filter(|f| f.can_mount()).collect();
+    tried.retain(|d| waiting.iter().any(|w| w.device.as_ref() == Some(d)));
+    for item in waiting {
+        let device = item.device.clone().unwrap_or_default();
+        if tried.contains(&device) || lock(&state.ejected).is_ok_and(|e| e.contains(&device)) {
+            continue;
+        }
+        tried.push(device.clone());
+        log(
+            app,
+            format!(
+                "An iPod is connected but not mounted ({device}); mounting it through udisks2…"
+            ),
+        );
+        match mount_ipod(&ud, &item) {
+            Ok(Some(at)) => log(app, format!("Mounted the iPod at {}.", at.display())),
+            Ok(None) => {}
+            Err(e) => {
+                let message = e.message();
+                log(app, &message);
+                let _ = app.emit("mount-failed", MountProblem { device, message });
+            }
+        }
+    }
+}
+
 /// Mounts iPods that are plugged in but not mounted, once per plug-in, and says so when it fails.
+#[cfg(not(target_os = "linux"))]
 fn mount_connected(app: &AppHandle, tried: &mut Vec<String>) {
     let waiting = device::unmounted_ipods();
     // A device that is gone may come back and should be tried again.

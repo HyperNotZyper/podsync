@@ -1,4 +1,5 @@
 import { useHeadingFocus } from "../../hooks/useHeadingFocus";
+import { useUdisks } from "../../hooks/useUdisks";
 import {
   chooseIpodFolder,
   scanIpod,
@@ -14,6 +15,7 @@ import { DeviceCard } from "./DeviceCard";
 import { DeviceChecks } from "./DeviceChecks";
 import { EjectPanel } from "./EjectPanel";
 import { ExtensionsPanel } from "./ExtensionsPanel";
+import { MountPanel } from "./MountPanel";
 
 interface DeviceScreenProps {
   onBack: () => void;
@@ -23,6 +25,7 @@ interface DeviceScreenProps {
 export function DeviceScreen({ onBack, onOpenLibraryIssues }: DeviceScreenProps) {
   const { device, devices, deviceStatus, deviceError, ipodScan, settings } = useApp();
   const headingRef = useHeadingFocus();
+  const [udisks] = useUdisks(false);
   return (
     <section aria-labelledby="device-title" className="text-left">
       <div className="mb-6 grid grid-cols-[1fr_auto_1fr] items-center">
@@ -80,6 +83,17 @@ export function DeviceScreen({ onBack, onOpenLibraryIssues }: DeviceScreenProps)
               PodSync always shows how many new albums are ready. It writes nothing until you press
               Sync, unless you choose otherwise here.
             </p>
+            {udisks?.supported && (
+              <label className="flex cursor-pointer items-center gap-2">
+                <input
+                  type="checkbox"
+                  className="app-checkbox"
+                  checked={settings.autoMount ?? true}
+                  onChange={(e) => void setAutoOptions({ autoMount: e.target.checked })}
+                />
+                Mount my iPod automatically
+              </label>
+            )}
             <label className="flex cursor-pointer items-center gap-2">
               <input
                 type="checkbox"
@@ -157,6 +171,7 @@ export function DeviceScreen({ onBack, onOpenLibraryIssues }: DeviceScreenProps)
             Connect the iPod and open it in Dolphin, or choose its folder by hand. PodSync notices
             it as soon as it is mounted.
           </p>
+          <MountPanel />
           <EjectPanel />
           {deviceError && (
             <p role="alert" className="text-[13px] text-error">
