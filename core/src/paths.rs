@@ -80,6 +80,17 @@ pub fn long(path: &Path) -> PathBuf {
     path.to_path_buf()
 }
 
+/// A path relative to the iPod or a folder, written with `/` on every system, as the iPod and the
+/// GUI show it.
+pub fn slashed(path: &Path) -> String {
+    let text = path.to_string_lossy();
+    if cfg!(windows) {
+        text.replace('\\', "/")
+    } else {
+        text.into_owned()
+    }
+}
+
 impl AppPaths {
     #[cfg(not(windows))]
     pub fn from_env() -> Self {

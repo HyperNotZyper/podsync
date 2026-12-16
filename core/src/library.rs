@@ -535,7 +535,7 @@ pub fn scan_ipod(
         }
         let rel = parent
             .strip_prefix(&music)
-            .map(|p| p.to_string_lossy().into_owned())
+            .map(crate::paths::slashed)
             .unwrap_or_default();
         folders.entry(rel).or_default().push(track);
     }

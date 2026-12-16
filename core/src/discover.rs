@@ -181,6 +181,8 @@ pub fn without_nested(roots: &[PathBuf]) -> Vec<PathBuf> {
 mod tests {
     use super::*;
 
+    // user-dirs.dirs only exists on Linux, and these are Unix paths.
+    #[cfg(unix)]
     #[test]
     fn reads_the_music_folder_from_user_dirs() {
         let text = "# comment\nXDG_DESKTOP_DIR=\"$HOME/Bureaublad\"\nXDG_MUSIC_DIR=\"$HOME/Muziek\"\n";

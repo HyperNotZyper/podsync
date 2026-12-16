@@ -244,7 +244,7 @@ pub fn itunes_music(root: &Path) -> ItunesMusic {
             let rel = entry
                 .path()
                 .strip_prefix(root)
-                .map(|p| format!("/{}", p.display()))
+                .map(|p| format!("/{}", crate::paths::slashed(p)))
                 .unwrap_or_default();
             report.foreign.push(rel);
         }
