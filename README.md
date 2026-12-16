@@ -7,7 +7,7 @@ extensions, plus the format extensions your music needs (see below). It copies a
 music folders into `/Music/<Album>/` on the iPod, writes a cover the iPod can show, fixes tags that
 would split an album, and ejects the iPod safely so Folder Sync can import the music.
 
-> **Note:** PodSync was written with the help of AI (Claude). I direct the design, review the code and test it on real hardware, but treat it like any young project: back up your iPod's Music folder before syncing. Bug reports and pull requests are welcome.
+> **Note:** PodSync was written by AI (Claude). I direct the design, review the code and test it on real hardware, but treat it like any young project: back up your iPod's Music folder before syncing. Bug reports and pull requests are welcome.
 
 PodSync never touches `iPod_Control/iTunes` and never builds an iTunesDB: Folder Sync does that
 from `/Music` when you eject, or when you choose Settings › Folder Sync on the iPod.
