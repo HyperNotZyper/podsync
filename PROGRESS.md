@@ -165,3 +165,26 @@ release workflow.
       set), CRLF checkouts (.gitattributes), a flaky Device test, iPod-relative paths with
       backslashes (real bug, fixed with `paths::slashed`), a clippy lint. No release or tag yet.
 - [ ] `updpkgsums` needs the tag v0.1.0 to exist
+
+## Automatic releases
+
+- [x] `scripts/release_tools.py`: next version from Conventional Commits since the latest vX.Y.Z tag
+      (fix = patch, feat = minor, `!` or BREAKING CHANGE = major, the rest no release; no tag = 0.1.0),
+      grouped release notes, and `set-version` for package.json, both Cargo.toml, tauri.conf.json,
+      Cargo.lock and the PKGBUILD (pkgrel back to 1). 11 unit tests (`scripts/test_release_tools.py`,
+      also run by test.yml), including real git repos with tags.
+- [x] The footer, About and the demo backend read the version from package.json
+      (`src/lib/version.ts`), so nothing else is hardcoded.
+- [x] `.github/workflows/release.yml`: one run does plan, tests (test.yml as a reusable workflow),
+      builds (Linux deb/rpm/AppImage, Windows nsis/msi, Arch container), then release commit, tag,
+      and the GitHub Release with notes, all files and SHA256SUMS. `contents: write` only, no secrets.
+      Manual run with bump (auto/patch/minor/major) and dry run (default on).
+- Design choices to know:
+  - The version is bumped in each build job from the same commit, and the release commit + tag are
+    only pushed after every build succeeded (the order in the request was commit, tag, build). A
+    failed build therefore leaves no stray tag; main moving on during the build fails the push
+    before anything is tagged. The v0.1.0 tag lands on the current commit with no release commit,
+    since the version is already 0.1.0.
+  - Pushes to main only release when the repository variable RELEASES_ENABLED is `true`, so adding
+    the workflow does not release by itself. test.yml skips main pushes (release.yml runs it).
+- [ ] Dry run on GitHub, then the first real run for v0.1.0 (waiting for approval)

@@ -8,6 +8,7 @@ import type {
   SyncReport,
   TagBackup,
 } from "../lib/types";
+import { VERSION } from "../lib/version";
 import { demoChecks, demoDevice, ipodLibrary, sourceLibrary } from "./fixtures";
 
 export interface MockOptions {
@@ -94,7 +95,7 @@ export function createMockBackend(options: MockOptions = {}): Mock {
     log_line: (a) => mock.emit("log", { line: `[demo] ${String(a.message)}` }),
     open_log_folder: () => undefined,
     about: () => ({
-      version: "0.1.0",
+      version: VERSION,
       license: "GNU GENERAL PUBLIC LICENSE\nVersion 3",
       logFile: "~/.local/share/podsync/logs/podsync-demo.log",
     }),

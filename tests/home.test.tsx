@@ -1,5 +1,6 @@
 import { screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { VERSION } from "../src/lib/version";
 import { renderApp } from "./render";
 
 describe("Home", () => {
@@ -12,7 +13,7 @@ describe("Home", () => {
     expect(screen.getByText("Storage, health checks and safe eject.")).toBeInTheDocument();
 
     const footer = screen.getByRole("contentinfo");
-    expect(within(footer).getByText("PodSync 0.1.0")).toBeInTheDocument();
+    expect(within(footer).getByText(`PodSync ${VERSION}`)).toBeInTheDocument();
     expect(within(footer).getByRole("button", { name: /Sync Log/ })).toBeInTheDocument();
     expect(within(footer).getByRole("button", { name: /About/ })).toBeInTheDocument();
   });

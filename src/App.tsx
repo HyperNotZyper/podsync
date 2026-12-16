@@ -14,11 +14,12 @@ import { SyncLog } from "./components/ui/SyncLog";
 import { cn } from "./lib/cn";
 import { appendSessionLog, startSessionLog } from "./lib/sessionLog";
 import { closeSyncRequest, startApp, useApp } from "./lib/store";
+import { VERSION } from "./lib/version";
 import "./App.css";
 
 export type ScreenName = "home" | "sync" | "library" | "device";
 
-export const VERSION = "0.1.0";
+export { VERSION };
 
 interface AppProps {
   initialScreen?: ScreenName;

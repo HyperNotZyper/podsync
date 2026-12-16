@@ -1,49 +1,102 @@
 name: Release
 
-# Push a tag such as v0.1.0. Every installer is attached to a draft GitHub release.
+# Every push to main is looked at: Conventional Commits since the last tag decide the next version
+# (fix: patch, feat: minor, feat!: or BREAKING CHANGE: major; docs, chore, ci and the like make no
+# release). Tests, version bump, builds, tag and GitHub Release all happen in this one run, so no
+# second workflow has to wait for a tag (a tag pushed with GITHUB_TOKEN would not start one).
+#
+# Switch: pushes only release when the repository variable RELEASES_ENABLED is "true". A manual
+# run (Actions > Release > Run workflow) always works; "dry run" only shows the version.
 on:
   push:
-    tags: ['v*.*.*']
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Force the kind of version bump (auto reads the commits)
+        type: choice
+        default: auto
+        options: [auto, patch, minor, major]
+      dry_run:
+        description: Dry run - only show which version would come out
+        type: boolean
+        default: true
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release
   cancel-in-progress: false
 
 jobs:
-  check-version:
+  plan:
+    name: Plan the version
     runs-on: ubuntu-22.04
+    outputs:
+      go: ${{ steps.gate.outputs.go }}
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+      sha: ${{ steps.plan.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
-      - name: Tag matches the app version
+        with:
+          fetch-depth: 0 # the commits and tags since the last release
+      - id: plan
+        run: python3 scripts/release_tools.py plan --force "${{ inputs.bump || 'auto' }}"
+      - id: gate
+        env:
+          RELEASE: ${{ steps.plan.outputs.release }}
+          DISPATCH: ${{ github.event_name == 'workflow_dispatch' }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          ENABLED: ${{ vars.RELEASES_ENABLED }}
         run: |
-          version="${GITHUB_REF_NAME#v}"
-          for file in src-tauri/Cargo.toml core/Cargo.toml; do
-            grep -q "^version = \"$version\"" "$file" || { echo "::error::$file is not at $version"; exit 1; }
-          done
-          grep -q "\"version\": \"$version\"" src-tauri/tauri.conf.json || { echo "::error::tauri.conf.json is not at $version"; exit 1; }
+          go=false
+          if [ "$RELEASE" = true ]; then
+            if [ "$DISPATCH" = true ]; then
+              [ "$DRY_RUN" = true ] || go=true
+            elif [ "$ENABLED" = true ]; then
+              go=true
+            else
+              echo "Automatic releases are off (repository variable RELEASES_ENABLED is not 'true')." | tee -a "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          [ "$DRY_RUN" = true ] && echo "Dry run: nothing is built, tagged or published." | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "go=$go" >> "$GITHUB_OUTPUT"
 
-  release:
+  test:
+    name: Tests
+    needs: plan
+    if: needs.plan.outputs.go == 'true'
+    uses: ./.github/workflows/test.yml
+
+  build:
     name: ${{ matrix.name }}
-    needs: check-version
+    needs: [plan, test]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
-    permissions:
-      contents: write
     strategy:
-      fail-fast: false
+      fail-fast: true
       matrix:
         include:
           - name: Linux (deb, rpm, AppImage)
             os: ubuntu-22.04
             bundles: deb,rpm,appimage
+            artifact: linux
           - name: Windows (exe, msi)
             os: windows-latest
             bundles: nsis,msi
+            artifact: windows
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -55,33 +108,37 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libudev-dev build-essential libssl-dev librsvg2-dev patchelf libfuse2 rpm file
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+      - name: Set the version (the release commit made later has the same content)
+        run: python3 scripts/release_tools.py set-version "${{ needs.plan.outputs.version }}"
       - run: pnpm install --frozen-lockfile
-      - uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build
+        run: pnpm tauri build --bundles ${{ matrix.bundles }} -- --locked
+      - name: Collect the installers
+        run: |
+          mkdir out
+          find target/release/bundle -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.exe' -o -name '*.msi' \) -exec cp {} out/ \;
+          ls -l out
+      - uses: actions/upload-artifact@v4
         with:
-          tauriScript: pnpm tauri
-          args: --bundles ${{ matrix.bundles }} -- --locked
-          tagName: ${{ github.ref_name }}
-          releaseName: PodSync ${{ github.ref_name }}
-          releaseDraft: true
-          prerelease: ${{ contains(github.ref_name, '-') }}
-          generateReleaseNotes: true
-          releaseAssetNamePattern: '[name]_[version]_[platform]_[arch][setup][ext]'
+          name: ${{ matrix.artifact }}
+          path: out/*
+          if-no-files-found: error
 
   arch:
     name: Arch Linux (pkg.tar.zst)
-    needs: check-version
+    needs: [plan, test]
     runs-on: ubuntu-22.04
     timeout-minutes: 90
-    permissions:
-      contents: write
     container:
       image: archlinux:base-devel
     steps:
       - name: Packages
-        run: pacman -Syu --noconfirm git nodejs pnpm rust webkit2gtk-4.1 gtk3 openssl librsvg
+        run: pacman -Syu --noconfirm git python nodejs pnpm rust webkit2gtk-4.1 gtk3 openssl librsvg
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+      - name: Set the version
+        run: python3 scripts/release_tools.py set-version "${{ needs.plan.outputs.version }}"
       - name: Build with the PKGBUILD
         run: |
           useradd -m builder
@@ -89,32 +146,49 @@ jobs:
           su builder -c 'cd packaging/arch && makepkg --noconfirm --nodeps'
       - uses: actions/upload-artifact@v4
         with:
-          name: arch-package
+          name: arch
           path: packaging/arch/podsync-*.pkg.tar.zst
           if-no-files-found: error
 
-  attach-arch:
-    name: Attach the Arch package
-    needs: [release, arch]
+  publish:
+    name: Tag and publish
+    needs: [plan, build, arch]
     runs-on: ubuntu-22.04
-    permissions:
-      contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          fetch-depth: 0
+      - name: Same plan as before
+        run: |
+          python3 scripts/release_tools.py plan --force "${{ inputs.bump || 'auto' }}" --notes "$RUNNER_TEMP/notes.md" > plan.json
+          grep -q '"tag": "${{ needs.plan.outputs.tag }}"' plan.json
+      - name: Release commit and tag (only after every build succeeded)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python3 scripts/release_tools.py set-version "${{ needs.plan.outputs.version }}"
+          if ! git diff --quiet; then
+            git commit -am "chore(release): ${{ needs.plan.outputs.tag }} [skip ci]"
+            # Fast-forward only: if main moved on while building, stop before tagging anything.
+            git push origin HEAD:main
+          fi
+          git tag -a "${{ needs.plan.outputs.tag }}" -m "PodSync ${{ needs.plan.outputs.version }}"
+          git push origin "${{ needs.plan.outputs.tag }}"
       - uses: actions/download-artifact@v4
         with:
-          name: arch-package
-      - name: Upload to the draft release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          path: assets
+          merge-multiple: true
+      - name: Checksums
         run: |
-          # gh release upload does not find draft releases by tag, so use the release id.
-          id=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" \
-            --jq ".[] | select(.tag_name == \"$GITHUB_REF_NAME\") | .id" | head -n 1)
-          [ -n "$id" ] || { echo "::error::No release for $GITHUB_REF_NAME"; exit 1; }
-          for file in podsync-*.pkg.tar.zst; do
-            curl -fsS -X POST \
-              -H "Authorization: Bearer $GH_TOKEN" \
-              -H "Content-Type: application/octet-stream" \
-              --data-binary @"$file" \
-              "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$id/assets?name=$file"
-          done
+          cd assets
+          sha256sum * > SHA256SUMS
+          cat SHA256SUMS
+      - name: GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ needs.plan.outputs.tag }}" assets/* \
+            --verify-tag \
+            --title "PodSync ${{ needs.plan.outputs.tag }}" \
+            --notes-file "$RUNNER_TEMP/notes.md"

@@ -57,6 +57,39 @@ They are written to `target/release/bundle/`. `NO_STRIP=true` is needed on Arch,
 bundler's `strip` does not understand Arch's newer binaries. Pushing a tag `vX.Y.Z` builds all of
 them (and the Arch package) in GitHub Actions and attaches them to a draft release.
 
+## Releases en versies
+
+Downloads staan op de [Releases page](https://github.com/HyperNotZyper/podsync/releases): per
+release de `.exe` en `.msi` (Windows), `.deb`, `.rpm`, `.AppImage`, het Arch-pakket
+`.pkg.tar.zst` en een `SHA256SUMS`-bestand (`sha256sum -c SHA256SUMS`).
+
+Releases gaan automatisch. Bij elke push naar `main` leest de workflow `release.yml` de commit-berichten
+sinds de laatste tag (Conventional Commits) en kiest de volgende versie:
+
+| Commit | Versie | Voorbeeld |
+| --- | --- | --- |
+| `fix: ...` | patch (0.1.0 → 0.1.1) | `fix: skip files Folder Sync cannot read` |
+| `feat: ...` | minor (0.1.1 → 0.2.0) | `feat(sync): sync several music folders` |
+| `feat!: ...`, `fix!: ...` of een regel `BREAKING CHANGE: ...` in de tekst | major (0.2.0 → 1.0.0) | `feat!: new settings file` |
+| `docs:`, `chore:`, `ci:`, `test:`, `refactor:`, zonder prefix | geen release | `docs: update the README` |
+
+Zijn er sinds de tag alleen commits uit de laatste rij, dan stopt de workflow netjes. De allereerste
+release is `v0.1.0`. De workflow test eerst, bouwt dan op Linux en Windows en in een Arch-container,
+en pas als alles gelukt is zet hij de versie in `package.json`, `Cargo.toml` (twee), `Cargo.lock`,
+`tauri.conf.json` en de PKGBUILD, commit dat als `chore(release): vX.Y.Z [skip ci]`, zet de tag en maakt
+de GitHub Release met release notes (per `feat`/`fix`) en alle bestanden.
+
+Handmatig: Actions → Release → *Run workflow*. Met *dry run* aan (de standaard) laat hij alleen zien
+welke versie er zou komen; met *bump* kun je patch, minor of major afdwingen. Automatische releases
+bij een push staan alleen aan als de repository-variabele `RELEASES_ENABLED` op `true` staat
+(Settings → Secrets and variables → Actions → Variables); een eigen secret is niet nodig.
+
+Het Arch-pakket installeer je met:
+
+```sh
+sudo pacman -U podsync-*.pkg.tar.zst
+```
+
 ## Using it
 
 - **Sync Music**: browse your music folder, press **Add** on albums and then **Sync**. You first
