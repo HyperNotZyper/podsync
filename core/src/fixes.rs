@@ -195,6 +195,129 @@ pub fn remove_album(root: &Path, album: &Album) -> Result<usize> {
     Ok(removed)
 }
 
+/// Songs on the iPod that the iPod cannot play (above 96 kHz, more than two channels, a block
+/// size the FLAC extension refuses, and so on), whether or not PodSync can convert them.
+pub fn unplayable_on_ipod(ipod: &Library) -> Vec<&crate::media::TrackInfo> {
+    ipod.albums
+        .iter()
+        .flat_map(|a| a.tracks.iter())
+        .chain(ipod.loose.iter())
+        .filter(|t| crate::media::track_problems(t).iter().any(|p| p.skips()))
+        .collect()
+}
+
+/// A song on the iPod that PodSync can replace by a converted copy.
+#[derive(Debug, Clone, PartialEq)]
+pub struct IpodConversion {
+    pub original: PathBuf,
+    pub rel: String,
+    pub spec: crate::convert::ConvertSpec,
+    /// The converted file: the original's name with .flac.
+    pub dest: PathBuf,
+}
+
+pub fn plan_convert_on_ipod(root: &Path, ipod: &Library, mode: crate::convert::Mode) -> Vec<IpodConversion> {
+    unplayable_on_ipod(ipod)
+        .into_iter()
+        .filter_map(|t| {
+            let spec = crate::convert::spec_for(t, mode)?;
+            let dest = t.path.with_extension("flac");
+            let rel = dest
+                .strip_prefix(root)
+                .map(|p| format!("/{}", crate::paths::slashed(p)))
+                .unwrap_or_default();
+            Some(IpodConversion { original: t.path.clone(), rel, spec, dest })
+        })
+        .collect()
+}
+
+/// Converts songs on the iPod and replaces each original by its converted copy. The GUI asks
+/// first. The copy is written under a temporary name and checked by decoding it again; only
+/// then does it take the original's place, and an original is never removed before that.
+/// Returns how many were replaced, the errors, and whether the user cancelled.
+pub fn convert_on_ipod(
+    items: &[IpodConversion],
+    cancel: &std::sync::atomic::AtomicBool,
+    log: &mut dyn FnMut(String),
+    progress: &mut dyn FnMut(usize, usize, f32),
+) -> (usize, Vec<String>, bool) {
+    use crate::convert::{convert_file, ConvertError};
+    let mut done = 0;
+    let mut errors = Vec::new();
+    for (i, item) in items.iter().enumerate() {
+        let part = item.dest.with_file_name(format!(
+            "{}{}",
+            item.dest.file_name().unwrap_or_default().to_string_lossy(),
+            crate::sync::PART_SUFFIX
+        ));
+        let _ = std::fs::remove_file(&part);
+        let same = item.dest == item.original;
+        if !same && item.dest.exists() {
+            errors.push(format!("{}: a file with this name is already on the iPod; left alone.", item.rel));
+            continue;
+        }
+        progress(i + 1, items.len(), 0.0);
+        match convert_file(&item.original, &part, &item.spec, cancel, &mut |f| progress(i + 1, items.len(), f)) {
+            Ok(_) => {}
+            Err(ConvertError::Cancelled) => return (done, errors, true),
+            Err(ConvertError::Failed(e)) => {
+                log(format!("Could not convert {}: {e}", item.rel));
+                errors.push(format!("{}: {e}", item.rel));
+                continue;
+            }
+        }
+        let swapped = if same {
+            let old = item.original.with_file_name(format!(
+                "{}.podsync-old",
+                item.original.file_name().unwrap_or_default().to_string_lossy()
+            ));
+            rename_no_replace(&item.original, &old)
+                .and_then(|_| match rename_no_replace(&part, &item.dest) {
+                    Ok(()) => {
+                        let _ = std::fs::remove_file(&old);
+                        Ok(())
+                    }
+                    Err(e) => {
+                        let _ = rename_no_replace(&old, &item.original);
+                        Err(e)
+                    }
+                })
+        } else {
+            rename_no_replace(&part, &item.dest).and_then(|_| std::fs::remove_file(&item.original))
+        };
+        match swapped {
+            Ok(()) => {
+                done += 1;
+                log(format!("Replaced {} by a converted copy ({}).", item.rel, item.spec.description));
+            }
+            Err(e) => {
+                let _ = std::fs::remove_file(&part);
+                errors.push(crate::io_err(&item.rel, e));
+            }
+        }
+    }
+    (done, errors, false)
+}
+
+/// Deletes single songs from the iPod (after confirmation in the GUI); never outside /Music.
+pub fn remove_tracks(root: &Path, paths: &[PathBuf]) -> (usize, Vec<String>) {
+    let music = root.join("Music");
+    let mut removed = 0;
+    let mut errors = Vec::new();
+    for path in paths {
+        if !path.starts_with(&music) {
+            errors.push(format!("{}: refusing to delete a file outside /Music.", path.display()));
+            continue;
+        }
+        match std::fs::remove_file(path) {
+            Ok(()) => removed += 1,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => errors.push(crate::io_err(path.display(), e)),
+        }
+    }
+    (removed, errors)
+}
+
 /// Music in iPod_Control/Music whose names do not look like iTunes' own
 /// (F00/ABCD.mp3). PodSync only reports these.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]

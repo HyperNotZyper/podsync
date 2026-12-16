@@ -12,6 +12,7 @@ import type {
   SyncOptions,
   TagBackup,
   TagEdit,
+  UnplayableChoice,
 } from "./types";
 
 export interface ScanState {
@@ -70,6 +71,8 @@ export const initialState: AppState = {
     autoEject: false,
     overwriteCovers: false,
     writeCovers: true,
+    convertChoice: null,
+    saveBattery: false,
   },
   devices: [],
   device: null,
@@ -81,7 +84,15 @@ export const initialState: AppState = {
   sourceScan: idleScan,
   ipodScan: idleScan,
   selected: [],
-  options: { writeCovers: true, overwriteCovers: false, covers: {}, tagEdits: {} },
+  options: {
+    writeCovers: true,
+    overwriteCovers: false,
+    covers: {},
+    tagEdits: {},
+    songs: {},
+    unplayable: null,
+    convertMode: "unplayable",
+  },
   lastBackup: null,
   folderChoice: { open: false, status: "ready", candidates: [] },
   insertNotice: null,
@@ -137,6 +148,8 @@ export async function startApp() {
         ...state.options,
         writeCovers: settings.writeCovers,
         overwriteCovers: settings.overwriteCovers,
+        unplayable: settings.convertChoice ?? null,
+        convertMode: settings.saveBattery ? "saveBattery" : "unplayable",
       },
     });
     if (settings.sourceDirs.length) void scanSources(settings.sourceDirs);
@@ -409,13 +422,33 @@ export async function refreshAll() {
 }
 
 export function toggleSelected(id: string) {
-  set((s) => ({
-    selected: s.selected.includes(id) ? s.selected.filter((x) => x !== id) : [...s.selected, id],
-  }));
+  set((s) => {
+    const on = s.selected.includes(id);
+    const songs = { ...s.options.songs };
+    // Taking an album off the list also forgets which of its songs were chosen.
+    if (on) delete songs[id];
+    return {
+      selected: on ? s.selected.filter((x) => x !== id) : [...s.selected, id],
+      options: { ...s.options, songs },
+    };
+  });
+}
+
+/** Adds an album to the sync, whole (`null`) or only these songs of it. */
+export function addAlbum(id: string, songPaths: string[] | null) {
+  set((s) => {
+    const songs = { ...s.options.songs };
+    if (songPaths) songs[id] = songPaths;
+    else delete songs[id];
+    return {
+      selected: s.selected.includes(id) ? s.selected : [...s.selected, id],
+      options: { ...s.options, songs },
+    };
+  });
 }
 
 export function clearSelected() {
-  set({ selected: [] });
+  set((s) => ({ selected: [], options: { ...s.options, songs: {} } }));
 }
 
 export function setCoverChoice(albumId: string, source: CoverSource | null) {
@@ -471,6 +504,30 @@ export async function setAutoOptions(patch: Partial<Pick<Settings, "autoSync" | 
     appendSessionLog(`Could not save settings: ${errorText(error)}`);
   }
 }
+
+/** Saves "Remember my choice" for songs the iPod cannot play, and the Save battery switch. */
+export async function setConvertSettings(
+  patch: Partial<Pick<Settings, "convertChoice" | "saveBattery">>,
+) {
+  set((s) => {
+    const settings = { ...s.settings, ...patch };
+    return {
+      settings,
+      options: {
+        ...s.options,
+        unplayable: settings.convertChoice ?? null,
+        convertMode: settings.saveBattery ? "saveBattery" : "unplayable",
+      },
+    };
+  });
+  try {
+    await backend().invoke("save_settings", { settings: state.settings });
+  } catch (error) {
+    appendSessionLog(`Could not save settings: ${errorText(error)}`);
+  }
+}
+
+export type { UnplayableChoice };
 
 export function recordBackup(backup: TagBackup | null) {
   set({ lastBackup: backup });

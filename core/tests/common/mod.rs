@@ -8,6 +8,7 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+pub mod audio;
 pub mod formats;
 
 fn crc8(data: &[u8]) -> u8 {

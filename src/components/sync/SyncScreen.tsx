@@ -2,7 +2,7 @@ import React from "react";
 import { backend, errorText } from "../../lib/backend";
 import { hasWarning, type StatusOption } from "../../lib/filters";
 import { formatBytes, plural } from "../../lib/format";
-import { openFolderChoice, scanIpod, toggleSelected, useApp } from "../../lib/store";
+import { addAlbum, openFolderChoice, scanIpod, toggleSelected, useApp } from "../../lib/store";
 import type { Album, TrackInfo } from "../../lib/types";
 import { ActionBar } from "../library/ActionBar";
 import { Browser, type BrowserTab } from "../library/Browser";
@@ -35,13 +35,39 @@ export function SyncScreen({ onBack }: { onBack: () => void }) {
   const albums = source?.albums ?? [];
   const chosen = albums.filter((a) => selected.includes(a.id));
   const pending = Object.keys(options.tagEdits).length;
+  // The songs a sync would add: the picked ones, else everything not on the iPod yet.
+  const songsOf = (album: Album) =>
+    album.tracks.filter((t) => (options.songs[album.id] ?? [t.path]).includes(t.path) && !t.onIpod);
+  const chosenSongs = chosen.flatMap(songsOf);
 
   function ipodAlbum(album: Album) {
     return ipod?.albums.find((a) => a.folder === album.ipodFolder);
   }
 
-  function addButton(album: Album, wide = false) {
+  /** Songs of an album that are not on the iPod yet, when part of it is there already. */
+  function rest(album: Album): string[] | null {
+    return album.status === "partial"
+      ? album.tracks.filter((t) => !t.onIpod).map((t) => t.path)
+      : null;
+  }
+
+  function addButton(album: Album, wide = false, picked: string[] = []) {
     const on = selected.includes(album.id);
+    const some = options.songs[album.id];
+    const addable = picked.filter((p) => !album.tracks.find((t) => t.path === p)?.onIpod);
+    let label = on ? "Added" : "Add";
+    let paths: string[] | null = rest(album);
+    if (wide && addable.length > 0 && addable.length < album.tracks.length) {
+      // Songs are ticked in the list: add only those.
+      paths = addable;
+      label =
+        on && some
+          ? `Added ${plural(some.length, "song")}`
+          : `Add ${addable.length} selected ${addable.length === 1 ? "song" : "songs"}`;
+    } else if (wide && album.status === "partial") {
+      const n = rest(album)?.length ?? 0;
+      label = on ? "Added" : `Add the remaining ${plural(n, "song")}`;
+    }
     return (
       <Button.Root
         size="compact"
@@ -50,10 +76,11 @@ export function SyncScreen({ onBack }: { onBack: () => void }) {
         aria-pressed={on}
         onClick={(e) => {
           e.stopPropagation();
-          toggleSelected(album.id);
+          if (on) toggleSelected(album.id);
+          else addAlbum(album.id, paths);
         }}
       >
-        {on ? "Added" : "Add"}
+        {label}
       </Button.Root>
     );
   }
@@ -113,14 +140,14 @@ export function SyncScreen({ onBack }: { onBack: () => void }) {
             {rowAction(album)}
           </>
         )}
-        detailActions={(album) => (
+        detailActions={(album, picked) => (
           <>
             {album.status === "onIpod" && ipodAlbum(album) && (
               <Button.Root size="compact" disabled={!device} onClick={() => setRemoving(album)}>
                 Remove from iPod
               </Button.Root>
             )}
-            {album.status !== "onIpod" && addButton(album, true)}
+            {album.status !== "onIpod" && addButton(album, true, picked)}
           </>
         )}
         onBack={onBack}
@@ -133,7 +160,7 @@ export function SyncScreen({ onBack }: { onBack: () => void }) {
               tracks.length
                 ? `${plural(tracks.length, "song")} selected`
                 : chosen.length
-                  ? `${plural(chosen.length, "album")} · ${formatBytes(chosen.reduce((n, a) => n + a.size, 0))}${pending ? ` · ${plural(pending, "pending tag change")}` : ""}`
+                  ? `${plural(chosen.length, "album")}${chosen.some((a) => options.songs[a.id] || a.status === "partial") ? ` · ${plural(chosenSongs.length, "song")}` : ""} · ${formatBytes(chosenSongs.reduce((n, t) => n + t.size, 0))}${pending ? ` · ${plural(pending, "pending tag change")}` : ""}`
                   : device
                     ? "Add albums to sync them."
                     : "Mount your iPod to sync."

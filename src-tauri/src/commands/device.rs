@@ -75,12 +75,99 @@ pub async fn run_fix(app: AppHandle, root: PathBuf, action: String) -> Result<St
                 }
                 (format!("Converted {done} covers."), errors)
             }
+            "remove-unplayable" => {
+                let paths: Vec<PathBuf> = fixes::unplayable_on_ipod(&lib).iter().map(|t| t.path.clone()).collect();
+                for p in &paths {
+                    log(&app, format!("Removing {} from the iPod (the iPod cannot play it).", p.display()));
+                }
+                let (done, errors) = fixes::remove_tracks(&root, &paths);
+                let mut cache = lock(&state.cache)?;
+                for p in &paths {
+                    cache.forget(p);
+                }
+                (format!("Removed {done} songs from the iPod."), errors)
+            }
+            "fix-track-order" => {
+                let mut edits = Vec::new();
+                for album in &lib.albums {
+                    for n in album.order.changes(&album.tracks) {
+                        edits.push((n.path.clone(), n.edit()));
+                        log(&app, format!("{}: {}", n.file_name, n.describe()));
+                    }
+                }
+                if edits.is_empty() {
+                    ("No track numbers to fix.".to_string(), Vec::new())
+                } else {
+                    let backup = podsync_core::tags::apply_with_backup(&edits, &state.paths.tag_backups_dir(), "Track numbers from file names")?;
+                    let mut cache = lock(&state.cache)?;
+                    for (p, _) in &edits {
+                        cache.forget(p);
+                    }
+                    (format!("Wrote track numbers for {} songs (backup {}; undo it in the Library).", edits.len(), backup.id), Vec::new())
+                }
+            }
             "rename-artworkdb" => {
                 let target = artwork::rename_artwork_db(&root)?;
                 (format!("Renamed ArtworkDB to {}.", target.file_name().unwrap_or_default().to_string_lossy()), Vec::new())
             }
             other => return Err(format!("Unknown fix {other}.")),
         };
+        for e in &errors {
+            log(&app, format!("Fix problem: {e}"));
+        }
+        log(&app, &message);
+        if errors.is_empty() {
+            Ok(message)
+        } else {
+            Err(format!("{message} {} problems; see the Sync Log.", errors.len()))
+        }
+    })
+    .await
+}
+
+/// Replaces the songs on the iPod that it cannot play by converted FLAC copies. The GUI asks
+/// first. Cancel with `cancel_sync`.
+#[tauri::command]
+pub async fn convert_unplayable(app: AppHandle, root: PathBuf, on_progress: tauri::ipc::Channel<podsync_core::sync::SyncProgress>) -> Result<String, String> {
+    use podsync_core::sync::{Phase, SyncProgress};
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let _writing = state.writing.try_lock().map_err(|_| "Another task is still running.")?;
+        let lib = lock(&state.ipod)?.clone().filter(|l| l.root == root).ok_or("Scan the iPod first.")?;
+        if device::inspect_path(&root)?.read_only {
+            return Err("The iPod is mounted read-only; PodSync cannot write to it.".into());
+        }
+        let mode = if lock(&state.settings)?.save_battery {
+            podsync_core::convert::Mode::SaveBattery
+        } else {
+            podsync_core::convert::Mode::Unplayable
+        };
+        let items = fixes::plan_convert_on_ipod(&root, &lib, mode);
+        state.cancel.store(false, std::sync::atomic::Ordering::Relaxed);
+        log(&app, format!("Converting {} songs on the iPod…", items.len()));
+        let (done, errors, cancelled) = fixes::convert_on_ipod(
+            &items,
+            &state.cancel,
+            &mut |line| log(&app, line),
+            &mut |n, count, fraction| {
+                let _ = on_progress.send(SyncProgress {
+                    phase: Phase::Convert,
+                    file: String::new(),
+                    index: n - 1,
+                    count,
+                    bytes_done: (fraction * 1000.0) as u64,
+                    bytes_total: 1000,
+                    convert_index: n,
+                    convert_count: count,
+                });
+            },
+        );
+        let mut cache = lock(&state.cache)?;
+        for item in &items {
+            cache.forget(&item.original);
+            cache.forget(&item.dest);
+        }
+        let message = format!("Converted {done} songs{}.", if cancelled { " before you cancelled" } else { "" });
         for e in &errors {
             log(&app, format!("Fix problem: {e}"));
         }

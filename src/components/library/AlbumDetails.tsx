@@ -7,6 +7,7 @@ import { Button } from "../ui/Button";
 import { AlbumChips } from "./AlbumChips";
 import { AlbumCover } from "./AlbumCover";
 import { CoverPanel } from "./CoverPanel";
+import { FixOrderSheet } from "./FixOrderSheet";
 import { IssueList } from "./IssueList";
 import { SongTable } from "./SongTable";
 import { TagEditorSheet } from "./TagEditorSheet";
@@ -14,7 +15,8 @@ import { TagEditorSheet } from "./TagEditorSheet";
 interface AlbumDetailsProps {
   album: Album;
   side: "source" | "ipod";
-  actions: React.ReactNode;
+  /** The buttons at the top; a function gets the songs ticked in the list. */
+  actions: React.ReactNode | ((chosen: string[]) => React.ReactNode);
   onMessage: (message: string) => void;
 }
 
@@ -22,6 +24,7 @@ export function AlbumDetails({ album, side, actions, onMessage }: AlbumDetailsPr
   const titleId = React.useId();
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const [editor, setEditor] = React.useState<"edit" | "merge" | null>(null);
+  const [fixingOrder, setFixingOrder] = React.useState(false);
   const split = album.issues.some((i) => i.kind === "split");
   const chosen = album.tracks.filter((t) => selected.has(t.path));
   const tracks = chosen.length ? chosen : album.tracks;
@@ -47,7 +50,9 @@ export function AlbumDetails({ album, side, actions, onMessage }: AlbumDetailsPr
             <AlbumChips album={album} side={side} />
           </p>
         </div>
-        <div className="flex shrink-0 items-center gap-2">{actions}</div>
+        <div className="flex shrink-0 items-center gap-2">
+          {typeof actions === "function" ? actions(chosen.map((t) => t.path)) : actions}
+        </div>
       </div>
       <div className="detail-content">
         <CoverPanel album={album} side={side} />
@@ -64,8 +69,17 @@ export function AlbumDetails({ album, side, actions, onMessage }: AlbumDetailsPr
             >
               Merge into one album…
             </Button.Root>
+            {side === "ipod" && album.order?.state === "fromNames" && (
+              <Button.Root size="compact" intent="primary" onClick={() => setFixingOrder(true)}>
+                Fix track order…
+              </Button.Root>
+            )}
             <span className="text-[12px] text-body">
-              {chosen.length ? `${chosen.length} selected` : "Select songs to change only those."}
+              {chosen.length
+                ? `${chosen.length} selected`
+                : side === "source" && album.status !== "onIpod"
+                  ? "Select songs to change or add only those."
+                  : "Select songs to change only those."}
             </span>
           </div>
           <SongTable
@@ -96,6 +110,13 @@ export function AlbumDetails({ album, side, actions, onMessage }: AlbumDetailsPr
           </dl>
         </div>
       </div>
+      {fixingOrder && album.order?.state === "fromNames" && (
+        <FixOrderSheet
+          album={album}
+          onClose={() => setFixingOrder(false)}
+          onDone={(message) => onMessage(message)}
+        />
+      )}
       {editor && (
         <TagEditorSheet
           mode={editor}

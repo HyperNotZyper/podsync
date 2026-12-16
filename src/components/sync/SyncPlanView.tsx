@@ -2,6 +2,14 @@ import { formatBytes, plural, shortPath } from "../../lib/format";
 import type { SyncPlan } from "../../lib/types";
 import { CheckStatusIndicator } from "../ui/CheckList";
 
+/** "FLAC · 16-bit · 44.1 kHz" when all copies are alike, else each quality with its count. */
+function qualitySummary(qualities: (string | undefined)[]): string {
+  const counts = new Map<string, number>();
+  for (const q of qualities) if (q) counts.set(q, (counts.get(q) ?? 0) + 1);
+  if (counts.size <= 1) return [...counts.keys()][0] ?? "";
+  return [...counts].map(([q, n]) => `${n} × ${q}`).join(", ");
+}
+
 /** What a sync will do, album by album: copies, covers, tag changes and skips. */
 export function SyncPlanView({ plan }: { plan: SyncPlan }) {
   return (
@@ -28,8 +36,21 @@ export function SyncPlanView({ plan }: { plan: SyncPlan }) {
               <li>
                 Copy {plural(album.copies.length, "file")} (
                 {formatBytes(album.copies.reduce((n, c) => n + c.size, 0))})
+                {qualitySummary(album.copies.map((c) => c.quality)) && (
+                  <span className="text-body">
+                    {" "}
+                    · {qualitySummary(album.copies.map((c) => c.quality))}
+                  </span>
+                )}
               </li>
             )}
+            {album.copies
+              .filter((c) => c.convert)
+              .map((c) => (
+                <li key={`convert-${c.rel}`} className="text-focus">
+                  {c.rel.split("/").pop()}: {c.convert?.description}
+                </li>
+              ))}
             {album.cover && (
               <li>
                 {album.cover.replaces ? "Replace" : "Write"} cover.jpg: {album.cover.description}

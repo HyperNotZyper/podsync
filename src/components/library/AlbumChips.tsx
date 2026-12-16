@@ -1,18 +1,17 @@
 import { hasWarning } from "../../lib/filters";
-import { albumQuality } from "../../lib/format";
+import { albumQualityChip } from "../../lib/format";
 import type { Album } from "../../lib/types";
 
-/** "FLAC", "24-bit · 96 kHz", and New / Warning / On iPod. */
+/** "FLAC · 16-bit · 44.1 kHz" (always the full quality), and New / Warning / On iPod. */
 export function AlbumChips({ album, side }: { album: Album; side: "source" | "ipod" }) {
-  const quality = albumQuality(album);
+  const quality = albumQualityChip(album);
   return (
     <>
-      {album.formats.map((format) => (
-        <span key={format} className="chip chip-format">
-          {format}
+      {quality.text && (
+        <span className="chip chip-format" title={quality.title}>
+          {quality.text}
         </span>
-      ))}
-      {quality && <span className="chip chip-quality">{quality}</span>}
+      )}
       {hasWarning(album) && <span className="chip chip-warning">Warning</span>}
       {side === "source" && album.status === "new" && !hasWarning(album) && (
         <span className="chip chip-new">New</span>
@@ -22,7 +21,7 @@ export function AlbumChips({ album, side }: { album: Album; side: "source" | "ip
       )}
       {side === "source" && album.status === "partial" && (
         <span className="chip chip-on-ipod">
-          {album.onIpod} of {album.tracks.length} on iPod
+          Partly on iPod ({album.onIpod} of {album.tracks.length} songs)
         </span>
       )}
     </>

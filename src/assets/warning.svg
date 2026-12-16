@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 116">
+  <title>Warning</title>
+  <defs>
+    <linearGradient id="rim" x2="0" y2="1">
+      <stop stop-color="#f5f7fa"/>
+      <stop offset=".5" stop-color="#c8d0da"/>
+      <stop offset="1" stop-color="#9da6b2"/>
+    </linearGradient>
+    <linearGradient id="steel" x2="0" y2="1">
+      <stop stop-color="#fefeff"/>
+      <stop offset=".5" stop-color="#dce1e8"/>
+      <stop offset="1" stop-color="#f8fafc"/>
+    </linearGradient>
+    <linearGradient id="amber" x2="0" y2="1">
+      <stop stop-color="#ffe17b"/>
+      <stop offset=".55" stop-color="#ffbf3e"/>
+      <stop offset="1" stop-color="#f69b19"/>
+    </linearGradient>
+  </defs>
+  <path d="M54 12Q64 -5 74 12L122 95Q130 111 112 111H16Q-2 111 6 95Z" fill="url(#rim)" stroke="#858f9e" stroke-width="1.6"/>
+  <path d="M55 12Q64 -3 73 12L120 94Q127 108 112 108H16Q1 108 8 94Z" fill="url(#steel)"/>
+  <path d="M59 17Q64 8 69 17L114 95Q118 102 110 102H18Q10 102 14 95Z" fill="url(#amber)" stroke="#c27c12" stroke-width="1.5"/>
+  <path d="M58 45A6 6 0 0 1 70 45L69 69A5 5 0 0 1 59 69Z" fill="#433221"/>
+  <circle cx="64" cy="86" r="6" fill="#433221"/>
+</svg>

@@ -1,0 +1,62 @@
+import { backend, errorText } from "../../lib/backend";
+import { plural } from "../../lib/format";
+import { recordBackup, scanIpod } from "../../lib/store";
+import type { Album, TagBackup } from "../../lib/types";
+import { ConfirmSheet } from "../ui/ConfirmSheet";
+
+/**
+ * "Fix track order" for an album on the iPod: the track numbers come from the file names. Shows
+ * what changes and asks first; the old tags are backed up and the change can be undone.
+ */
+export function FixOrderSheet({
+  album,
+  onClose,
+  onDone,
+}: {
+  album: Album;
+  onClose: () => void;
+  onDone: (message: string) => void;
+}) {
+  const numbers = album.order?.state === "fromNames" ? album.order.numbers : [];
+  const changes = numbers.filter((n) => {
+    const track = album.tracks.find((t) => t.path === n.path);
+    return track?.track !== n.track || (n.disc !== null && track?.disc !== n.disc);
+  });
+  return (
+    <ConfirmSheet
+      title="Fix track order?"
+      confirmLabel="Fix track order"
+      message={
+        <div className="space-y-2">
+          <p>
+            Write the track numbers of {plural(changes.length, "song")} of “{album.title}” from
+            their file names. The old tags are backed up first and you can undo this.
+          </p>
+          <ul className="max-h-44 overflow-auto rounded-md border border-line px-3 py-2 font-mono text-[11.5px] leading-5">
+            {changes.map((n) => (
+              <li key={n.path}>
+                {n.fileName}: Track number from file name: {n.from} →{" "}
+                {n.disc === null ? n.track : `disc ${n.disc}, track ${n.track}`}
+              </li>
+            ))}
+          </ul>
+        </div>
+      }
+      onConfirm={async () => {
+        try {
+          const backup = await backend().invoke<TagBackup>("fix_track_order", {
+            albumId: album.id,
+          });
+          recordBackup(backup);
+          onDone(
+            `Wrote track numbers for ${plural(backup.entries.length, "song")}. You can undo it.`,
+          );
+        } catch (e) {
+          onDone(errorText(e));
+        }
+        await scanIpod();
+      }}
+      onClose={onClose}
+    />
+  );
+}

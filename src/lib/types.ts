@@ -26,7 +26,14 @@ export interface TrackInfo {
   sampleRate: number | null;
   bitDepth: number | null;
   channels: number | null;
+  /** kbit/s, as far as the file says. */
+  bitrate?: number | null;
   pictures: PictureInfo[];
+  /** Track and disc number taken from the file name when the tags lack them. */
+  nameTrack?: number | null;
+  nameDisc?: number | null;
+  /** Source songs: already on the iPod. */
+  onIpod?: boolean;
   /** The RepriseOS extension that plays the file ("flac", "opus", "hires-wav", …); null for Apple's player. */
   needs?: string | null;
   codecProblems?: TrackProblem[];
@@ -52,7 +59,8 @@ export type IssueKind =
   | "split"
   | "mixedCovers"
   | "noCover"
-  | "coverNotSafe";
+  | "coverNotSafe"
+  | "trackNumbers";
 
 export interface Issue {
   kind: IssueKind;
@@ -81,7 +89,23 @@ export interface Album {
   status: AlbumStatus;
   onIpod: number;
   ipodFolder: string | null;
+  /** What the tags and file names say about the order of the songs. */
+  order?: AlbumOrder;
 }
+
+export type AlbumOrder =
+  | { state: "fine" }
+  | {
+      state: "fromNames";
+      numbers: {
+        path: string;
+        fileName: string;
+        from: string;
+        track: number;
+        disc: number | null;
+      }[];
+    }
+  | { state: "unclear"; reason: string };
 
 export interface Library {
   root: string;
@@ -141,7 +165,15 @@ export interface Check {
   summary: string;
   detail: string;
   items: string[];
-  fix: { action: string; label: string; confirm: string | null } | null;
+  fix: CheckFix | null;
+  /** Other fixes of the same check, such as "Remove from iPod" next to "Convert". */
+  moreFixes?: CheckFix[];
+}
+
+export interface CheckFix {
+  action: string;
+  label: string;
+  confirm: string | null;
 }
 
 export type CoverSource = { kind: "file"; path: string } | { kind: "track"; path: string };
@@ -158,11 +190,18 @@ export interface TagEdit {
   compilation?: boolean;
 }
 
+export type UnplayableChoice = "convert" | "skip";
+
 export interface SyncOptions {
   writeCovers: boolean;
   overwriteCovers: boolean;
   covers: Record<string, CoverSource>;
   tagEdits: Record<string, TagEdit>;
+  /** Only these songs (source files) of an album, by album id; other albums are synced whole. */
+  songs: Record<string, string[]>;
+  /** What to do with songs the iPod cannot play; null until the user chose. */
+  unplayable: UnplayableChoice | null;
+  convertMode: "unplayable" | "saveBattery";
 }
 
 export interface PlannedCopy {
@@ -172,6 +211,16 @@ export interface PlannedCopy {
   size: number;
   edit: TagEdit | null;
   tagChanges: string[];
+  /** Set when the iPod gets a converted FLAC copy; `size` is then an estimate. */
+  convert?: {
+    rate: number;
+    bits: number;
+    channels: number;
+    downmix: boolean;
+    description: string;
+  } | null;
+  /** "FLAC · 24-bit · 192 kHz" of the original. */
+  quality?: string;
 }
 
 export interface PlannedCover {
@@ -211,15 +260,36 @@ export interface SyncPlan {
   tagChangeCount: number;
   skipCount: number;
   warnings: string[];
+  /** Songs the iPod cannot play. */
+  affected?: AffectedSong[];
+  /** Such songs exist and nothing has been chosen yet. */
+  needsDecision?: boolean;
+  convertCount?: number;
+  missingExtensions?: { id: string; name: string; songs: number }[];
+}
+
+export interface AffectedSong {
+  albumId: string;
+  album: string;
+  artist: string;
+  source: string;
+  fileName: string;
+  quality: string;
+  reasons: string[];
+  convertible: boolean;
+  conversion: string | null;
 }
 
 export interface SyncProgress {
-  phase: "copy" | "verify" | "cover" | "tags" | "done";
+  phase: "copy" | "convert" | "verify" | "cover" | "tags" | "done";
   file: string;
   index: number;
   count: number;
   bytesDone: number;
   bytesTotal: number;
+  /** While converting: which file (from 1) and how many. */
+  convertIndex?: number;
+  convertCount?: number;
 }
 
 export interface Failure {
@@ -235,6 +305,7 @@ export interface SyncReport {
   failed: Failure[];
   mismatched: Failure[];
   covers: number;
+  converted?: number;
   tagEdits: number;
   tagBackup: string | null;
   cancelled: boolean;
@@ -257,6 +328,9 @@ export interface Settings {
   autoEject: boolean;
   overwriteCovers: boolean;
   writeCovers: boolean;
+  /** Set by "Remember my choice"; null asks every time. */
+  convertChoice?: UnplayableChoice | null;
+  saveBattery?: boolean;
 }
 
 export interface AboutInfo {

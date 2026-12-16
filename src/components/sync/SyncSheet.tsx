@@ -8,19 +8,22 @@ import {
   ejectIpod,
   getState,
   scanIpod,
+  setConvertSettings,
   setCoverOptions,
   useApp,
 } from "../../lib/store";
-import type { SyncPlan, SyncProgress, SyncReport } from "../../lib/types";
+import type { SyncPlan, SyncProgress, SyncReport, UnplayableChoice } from "../../lib/types";
 import { EjectPanel } from "../device/EjectPanel";
 import { Button } from "../ui/Button";
 import { CheckStatusIndicator } from "../ui/CheckList";
 import { ProgressBar } from "../ui/ProgressBar";
 import { Sheet } from "../ui/Sheet";
 import { SyncPlanView } from "./SyncPlanView";
+import { UnplayableSheet } from "./UnplayableSheet";
 
 type Stage =
   | { kind: "planning" }
+  | { kind: "decision"; plan: SyncPlan }
   | { kind: "preview"; plan: SyncPlan }
   | { kind: "running"; plan: SyncPlan; progress: SyncProgress | null; cancelling: boolean }
   | { kind: "done"; report: SyncReport }
@@ -28,6 +31,7 @@ type Stage =
 
 const phases: Record<SyncProgress["phase"], string> = {
   copy: "Copying",
+  convert: "Converting",
   verify: "Checking",
   cover: "Writing cover",
   tags: "Changing tags",
@@ -48,7 +52,13 @@ export function SyncSheet({
   onClose: () => void;
   auto?: { eject: boolean };
 }) {
-  const { device, options } = useApp();
+  const { device, options: stored } = useApp();
+  // A choice made in the warning without "Remember my choice" counts for this sync only.
+  const [choice, setChoice] = React.useState<UnplayableChoice | null>(null);
+  const options = React.useMemo(
+    () => ({ ...stored, unplayable: stored.unplayable ?? choice }),
+    [stored, choice],
+  );
   const [stage, setStage] = React.useState<Stage>({ kind: "planning" });
   const root = device?.root;
   const stageRef = React.useRef(stage.kind);
@@ -60,13 +70,18 @@ export function SyncSheet({
 
   // Re-plan when the cover options change, but never after Sync started.
   React.useEffect(() => {
-    if (!root || (stageRef.current !== "planning" && stageRef.current !== "preview")) return;
+    const kind = stageRef.current;
+    if (!root || (kind !== "planning" && kind !== "preview" && kind !== "decision")) return;
     let cancelled = false;
     setStage({ kind: "planning" });
     backend()
       .invoke<SyncPlan>("plan_sync", { root, albumIds, options })
       .then((plan) => {
         if (cancelled) return;
+        if (plan.needsDecision) {
+          setStage({ kind: "decision", plan });
+          return;
+        }
         setStage({ kind: "preview", plan });
         // Automatic sync only goes ahead when there is something to copy and room for it.
         if (autoRef.current && plan.enoughSpace && plan.copyCount + plan.coverCount > 0) {
@@ -130,6 +145,16 @@ export function SyncSheet({
               </div>
             </>
           )}
+          {stage.kind === "decision" && (
+            <UnplayableSheet
+              plan={stage.plan}
+              onCancel={close}
+              onChoose={(picked, remember) => {
+                if (remember) void setConvertSettings({ convertChoice: picked });
+                else setChoice(picked);
+              }}
+            />
+          )}
           {stage.kind === "preview" && (
             <Preview plan={stage.plan} onCancel={close} onSync={() => void run(stage.plan)} />
           )}
@@ -137,9 +162,7 @@ export function SyncSheet({
             <div className="py-2">
               <h2 className="text-center text-[19px] font-medium">Syncing</h2>
               <p className="mt-1 text-center text-[13px] text-body">
-                {stage.progress
-                  ? `${phases[stage.progress.phase]} ${stage.progress.phase === "copy" || stage.progress.phase === "verify" ? `${stage.progress.index + 1} of ${stage.progress.count}` : ""}`
-                  : "Starting…"}
+                {progressText(stage.progress)}
               </p>
               <div className="mt-5">
                 <ProgressBar
@@ -181,6 +204,15 @@ export function SyncSheet({
   );
 }
 
+function progressText(progress: SyncProgress | null): string {
+  if (!progress) return "Starting…";
+  if (progress.phase === "convert") {
+    return `Converting ${progress.convertIndex ?? 1} of ${progress.convertCount ?? 1}`;
+  }
+  const counted = progress.phase === "copy" || progress.phase === "verify";
+  return `${phases[progress.phase]} ${counted ? `${progress.index + 1} of ${progress.count}` : ""}`;
+}
+
 function Preview({
   plan,
   onCancel,
@@ -196,8 +228,11 @@ function Preview({
     <>
       <h2 className="text-center text-[19px] font-medium tracking-tight">Ready to sync</h2>
       <p className="mt-1 text-center text-[13px] text-body">
-        {plural(plan.copyCount, "file")} · {formatBytes(plan.bytes)} ·{" "}
-        {plural(plan.coverCount, "cover")}
+        {plural(plan.copyCount, "file")} · {formatBytes(plan.bytes)}
+        {plan.convertCount
+          ? ` (${plural(plan.convertCount, "converted copy", "converted copies")}, size estimated)`
+          : ""}{" "}
+        · {plural(plan.coverCount, "cover")}
         {plan.tagChangeCount ? ` · ${plural(plan.tagChangeCount, "tag change")}` : ""}
         {plan.skipCount ? ` · ${plan.skipCount} skipped` : ""} · {formatBytes(plan.free)} free
       </p>
@@ -253,6 +288,13 @@ function Summary({ report, onDone }: { report: SyncReport; onDone: () => void })
       `${report.verified} of ${report.copied} (${formatBytes(report.bytes)})`,
       report.verified === report.copied ? "ok" : "warning",
     ],
+    ...(report.converted
+      ? ([["Converted for the iPod", String(report.converted), "ok"]] as [
+          string,
+          string,
+          "ok" | "warning" | "info",
+        ][])
+      : []),
     ["Covers written", String(report.covers), "ok"],
     ["Skipped", String(report.skipped.length), "info"],
   ];

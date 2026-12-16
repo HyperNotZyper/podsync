@@ -28,7 +28,7 @@ fn healthy_ipod_passes_every_check() {
     assert_eq!(info.name, "IPOD");
     assert!(info.capacity > 0 && info.free > 0);
     let checks = run_checks(&root, &scan(&root), None);
-    assert_eq!(checks.len(), 7);
+    assert_eq!(checks.len(), 9);
     assert!(checks.iter().all(|c| c.status == CheckStatus::Ok), "{checks:#?}");
 }
 

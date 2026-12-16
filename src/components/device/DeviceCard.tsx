@@ -55,33 +55,13 @@ export function DeviceCard({ device }: { device: DeviceInfo }) {
   );
 }
 
-const extensionNames: Record<string, string> = {
-  codec: "Codec",
-  foldersync: "Folder Sync",
-  flac: "FLAC",
-  opus: "Opus",
-  vorbis: "Vorbis",
-  wavpack: "WavPack",
-  hireswav: "Hi-Res WAV",
-};
-
-/** What the iPod can play: the RepriseOS extensions found on it, and what it says about its codecs. */
+/** What the iPod lists about its codecs. The RepriseOS extensions are not listed here: the
+ * "RepriseOS extensions" check says whether the ones your music needs are installed. */
 function Extensions({ device }: { device: DeviceInfo }) {
-  if (!device.reprise && !device.audioCodecs?.length) return null;
+  if (!device.audioCodecs?.length) return null;
   return (
     <div className="mt-3 text-[12px] text-body">
-      {device.reprise && (
-        <p>
-          Extensions on the iPod:{" "}
-          {device.extensions?.length
-            ? device.extensions.map((e) => extensionNames[e] ?? e).join(", ")
-            : "none"}
-          .
-        </p>
-      )}
-      {device.audioCodecs && device.audioCodecs.length > 0 && (
-        <p>The iPod lists these codecs: {device.audioCodecs.join(", ")}.</p>
-      )}
+      <p>The iPod lists these codecs: {device.audioCodecs.join(", ")}.</p>
     </div>
   );
 }

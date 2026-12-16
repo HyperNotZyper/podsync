@@ -5,6 +5,7 @@ use crate::cover;
 use crate::playback;
 use crate::media::{is_music, track_problems, TrackInfo, TrackProblem};
 use crate::sanitize::UNKNOWN_ALBUM;
+use crate::trackorder::{self, Order};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -29,6 +30,8 @@ pub enum IssueKind {
     NoCover,
     /// cover.jpg is progressive or larger than 320x320.
     CoverNotSafe,
+    /// TRACKNUMBER is missing, empty or used twice.
+    TrackNumbers,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -82,6 +85,9 @@ pub struct Album {
     pub on_ipod: usize,
     /// The iPod folder holding most of the matching tracks.
     pub ipod_folder: Option<String>,
+    /// What the tags and file names say about the order of the songs.
+    #[serde(default)]
+    pub order: Order,
 }
 
 impl Album {
@@ -215,6 +221,17 @@ fn build_album(id: String, mut tracks: Vec<TrackInfo>, ipod_folder: Option<Strin
             &b.file_name,
         ))
     });
+    // Missing or duplicated track numbers: the numbers in the file names decide the order.
+    let order = trackorder::check(&tracks);
+    if let Order::FromNames { numbers } = &order {
+        for t in &mut tracks {
+            if let Some(n) = numbers.iter().find(|n| n.path == t.path) {
+                t.name_track = Some(n.track);
+                t.name_disc = n.disc;
+            }
+        }
+        tracks.sort_by_key(|t| (t.name_disc.or(t.disc).unwrap_or(0), t.name_track.unwrap_or(0)));
+    }
     let dirs: BTreeSet<PathBuf> = tracks
         .iter()
         .filter_map(|t| t.path.parent().map(Path::to_path_buf))
@@ -264,6 +281,7 @@ fn build_album(id: String, mut tracks: Vec<TrackInfo>, ipod_folder: Option<Strin
         folder: ipod_folder,
         cover_file,
         tracks,
+        order,
         ..Default::default()
     };
     album.issues = album_issues(&album);
@@ -332,6 +350,22 @@ pub fn album_issues(album: &Album) -> Vec<Issue> {
                 });
             }
         }
+    }
+
+    match &album.order {
+        Order::Fine => {}
+        Order::FromNames { .. } => issues.push(Issue {
+            kind: IssueKind::TrackNumbers,
+            severity: Severity::Warning,
+            message: "Track numbers are missing or used twice. The file names give a clear order, so PodSync can write the track numbers from them.".into(),
+            tracks: album.tracks.iter().map(|t| t.path.clone()).collect(),
+        }),
+        Order::Unclear { reason } => issues.push(Issue {
+            kind: IssueKind::TrackNumbers,
+            severity: Severity::Warning,
+            message: format!("Track numbers are missing or used twice, and PodSync cannot take them from the file names: {reason}. The iPod may play the songs in the wrong order."),
+            tracks: album.tracks.iter().map(|t| t.path.clone()).collect(),
+        }),
     }
 
     let keys: BTreeSet<_> = album.tracks.iter().map(ipod_album_key).collect();
@@ -632,12 +666,22 @@ impl SongIndex {
     }
 
     fn lookup(&self, t: &TrackInfo) -> Option<(String, PathBuf)> {
-        self.exact.get(&song_key(t)).cloned().or_else(|| {
-            self.loose.get(&loose_key(t)).and_then(|v| {
+        let near = |key: &(String, String, String)| {
+            self.loose.get(key).and_then(|v| {
                 v.iter()
                     .find(|(ms, _, _)| ms.abs_diff(t.duration_ms) <= 1000)
                     .map(|(_, f, p)| (f.clone(), p.clone()))
             })
+        };
+        self.exact.get(&song_key(t)).cloned().or_else(|| near(&loose_key(t))).or_else(|| {
+            // A hi-res WAV or AIFF may be on the iPod as the FLAC copy PodSync made of it.
+            if matches!(t.format.as_str(), "WAV" | "AIFF") {
+                let mut key = loose_key(t);
+                key.2 = "FLAC".into();
+                near(&key)
+            } else {
+                None
+            }
         })
     }
 
@@ -674,8 +718,10 @@ pub fn mark_on_ipod(source: &mut [Album], ipod: &Library) {
     for album in source.iter_mut() {
         let mut found: BTreeMap<String, usize> = BTreeMap::new();
         let mut count = 0;
-        for t in &album.tracks {
+        for t in &mut album.tracks {
+            t.on_ipod = false;
             if let Some(folder) = index.find(t) {
+                t.on_ipod = true;
                 count += 1;
                 *found.entry(folder).or_default() += 1;
             }

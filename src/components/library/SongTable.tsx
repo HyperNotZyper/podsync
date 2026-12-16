@@ -1,4 +1,4 @@
-import { duration, qualityLabel, trackTitle } from "../../lib/format";
+import { duration, trackQuality, trackTitle } from "../../lib/format";
 import { wontPlay } from "../../lib/playback";
 import { useApp } from "../../lib/store";
 import type { Album, TrackInfo } from "../../lib/types";
@@ -13,7 +13,13 @@ interface SongTableProps {
   limit?: number;
 }
 
-/** Songs with their tags; the checkboxes choose songs to edit or merge. */
+/** "2-" for songs of disc 2 and later; the disc from the file name when the tags lack the track. */
+function discPrefix(track: TrackInfo) {
+  const disc = track.track ? track.disc : (track.nameDisc ?? track.disc);
+  return disc && disc > 1 ? `${disc}-` : "";
+}
+
+/** Songs with their tags; the checkboxes choose songs to edit, merge or add. */
 export function SongTable({
   rows,
   selected,
@@ -66,9 +72,14 @@ export function SongTable({
                 onChange={() => onToggle(track.path)}
               />
             </td>
-            <td className="text-muted tabular-nums">
-              {track.disc && track.disc > 1 ? `${track.disc}-` : ""}
-              {track.track ?? ""}
+            <td
+              className={`tabular-nums ${track.track ? "text-muted" : "text-focus"}`}
+              title={
+                !track.track && track.nameTrack ? "Track number from the file name" : undefined
+              }
+            >
+              {discPrefix(track)}
+              {track.track ?? track.nameTrack ?? ""}
             </td>
             <td className="font-medium">{trackTitle(track)}</td>
             <td>{track.artist ?? <span className="text-muted">—</span>}</td>
@@ -109,10 +120,7 @@ export function SongTable({
                   <span aria-hidden="true">⚠ </span>
                 </>
               )}
-              {track.format}
-              {qualityLabel(track.bitDepth, track.sampleRate)
-                ? ` · ${qualityLabel(track.bitDepth, track.sampleRate)}`
-                : ""}
+              {trackQuality(track)}
             </td>
             <td className="text-right text-body tabular-nums">{duration(track.durationMs)}</td>
           </tr>

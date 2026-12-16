@@ -26,6 +26,12 @@ pub struct Settings {
     pub overwrite_covers: bool,
     /// Write a cover.jpg for every album that has art.
     pub write_covers: bool,
+    /// What to do with songs the iPod cannot play, once the user chose "Remember my choice";
+    /// None asks every time.
+    pub convert_choice: Option<crate::plan::Unplayable>,
+    /// Save battery: also convert everything above 16-bit or 48 kHz, which the iPod would
+    /// otherwise convert while playing.
+    pub save_battery: bool,
 }
 
 impl Default for Settings {
@@ -40,6 +46,8 @@ impl Default for Settings {
             auto_eject: false,
             overwrite_covers: false,
             write_covers: true,
+            convert_choice: None,
+            save_battery: false,
         }
     }
 }

@@ -47,7 +47,8 @@ interface BrowserProps {
   empty: React.ReactNode;
   /** The button(s) at the end of a row; `open` shows the album's details. */
   rowAction: (album: Album, open: () => void) => React.ReactNode;
-  detailActions: (album: Album) => React.ReactNode;
+  /** The buttons in an album's details; `chosen` are the songs ticked there. */
+  detailActions: (album: Album, chosen: string[]) => React.ReactNode;
   /** The bar at the bottom; gets the songs ticked in the Songs view. */
   actionBar: (songs: { tracks: TrackInfo[]; clear: () => void }) => React.ReactNode;
   banner?: React.ReactNode;
@@ -207,7 +208,7 @@ export function Browser(props: BrowserProps) {
             key={openAlbum.id}
             album={openAlbum}
             side={side}
-            actions={props.detailActions(openAlbum)}
+            actions={(chosen) => props.detailActions(openAlbum, chosen)}
             onMessage={props.onMessage}
           />
         </Sheet>

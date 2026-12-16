@@ -1,9 +1,11 @@
 //! The sync preview: what will be copied, which tags change and which
 //! covers are made. Planning only reads; nothing is written.
 
+use crate::convert::{self, ConvertSpec};
 use crate::cover;
 use crate::library::{Album, IssueKind, Library, SongIndex};
-use crate::media::track_problems;
+use crate::media::{quality_label, track_problems};
+use crate::playback::FORMAT_EXTENSIONS;
 use crate::sanitize::{album_folder, album_folder_with_artist, component, fit_path};
 use crate::tags::TagEdit;
 use serde::{Deserialize, Serialize};
@@ -50,9 +52,26 @@ fn file_name(path: &Path) -> String {
         .unwrap_or_default()
 }
 
+/// What to do with songs the iPod cannot play.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Unplayable {
+    /// Put a converted copy on the iPod (the original stays in the music folder).
+    Convert,
+    /// Leave these songs out.
+    Skip,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SyncOptions {
+    /// Only these songs (source files) of an album, by album id. An album that is not in the
+    /// map is synced whole.
+    pub songs: HashMap<String, Vec<PathBuf>>,
+    /// What to do with songs the iPod cannot play; None until the user has chosen.
+    pub unplayable: Option<Unplayable>,
+    /// What gets converted: only what the iPod cannot play, or also what costs battery.
+    pub convert_mode: convert::Mode,
     /// Write a cover.jpg into each album folder.
     pub write_covers: bool,
     /// Replace a cover.jpg that is already on the iPod.
@@ -73,6 +92,13 @@ pub struct PlannedCopy {
     pub size: u64,
     pub edit: Option<TagEdit>,
     pub tag_changes: Vec<String>,
+    /// Set when the iPod gets a converted FLAC copy instead of the file itself; `size` is then an
+    /// estimate.
+    #[serde(default)]
+    pub convert: Option<ConvertSpec>,
+    /// What the original is, such as "FLAC · 24-bit · 192 kHz".
+    #[serde(default)]
+    pub quality: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -91,6 +117,33 @@ pub struct Skipped {
     pub source: PathBuf,
     pub rel: Option<String>,
     pub reason: String,
+}
+
+/// A song the iPod cannot play.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Affected {
+    pub album_id: String,
+    pub album: String,
+    pub artist: String,
+    pub source: PathBuf,
+    pub file_name: String,
+    /// "FLAC · 24-bit · 192 kHz"
+    pub quality: String,
+    pub reasons: Vec<String>,
+    /// PodSync can make a copy that plays.
+    pub convertible: bool,
+    /// What the copy would be, such as "converted: 24-bit/192 kHz → 24-bit/96 kHz".
+    pub conversion: Option<String>,
+}
+
+/// A format extension the songs need and the iPod does not have.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct MissingExtension {
+    pub id: String,
+    pub name: String,
+    pub songs: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -120,6 +173,18 @@ pub struct SyncPlan {
     pub tag_change_count: usize,
     pub skip_count: usize,
     pub warnings: Vec<String>,
+    /// Songs the iPod cannot play, with what happens to them.
+    #[serde(default)]
+    pub affected: Vec<Affected>,
+    /// Such songs exist and the user has not chosen what to do: ask before going on.
+    #[serde(default)]
+    pub needs_decision: bool,
+    /// Songs that get a converted copy.
+    #[serde(default)]
+    pub convert_count: usize,
+    /// Extensions the songs need that are not in /Reprise/Extensions.
+    #[serde(default)]
+    pub missing_extensions: Vec<MissingExtension>,
 }
 
 /// Picks the cover for an album: the hand-picked one, an image next to the
@@ -188,6 +253,7 @@ pub fn plan_sync(
     let mut folders = Folders::new(ipod);
     let mut planned_albums = Vec::new();
     let mut warnings = Vec::new();
+    let mut affected: Vec<Affected> = Vec::new();
 
     for album in albums {
         let folder = match &album.ipod_folder {
@@ -208,14 +274,50 @@ pub fn plan_sync(
             notes: Vec::new(),
         };
         let mut names: HashSet<String> = HashSet::new();
+        let selection = options.songs.get(&album.id);
+        // Missing or duplicated track numbers: the numbers in the file names, for the copies.
+        let numberings: HashMap<PathBuf, crate::trackorder::Numbering> = album
+            .order
+            .changes(&album.tracks)
+            .into_iter()
+            .map(|n| (n.path.clone(), n))
+            .collect();
         for track in &album.tracks {
-            if let Some(problem) = track_problems(track).into_iter().find(|p| p.skips()) {
-                planned.skipped.push(Skipped {
-                    source: track.path.clone(),
-                    rel: None,
-                    reason: problem.message(),
-                });
+            if selection.is_some_and(|chosen| !chosen.contains(&track.path)) {
                 continue;
+            }
+            let hard = track_problems(track).into_iter().find(|p| p.skips());
+            let spec = convert::spec_for(track, options.convert_mode);
+            let mut convert_spec: Option<ConvertSpec> = None;
+            if let Some(problem) = hard {
+                let convertible = spec.is_some();
+                affected.push(Affected {
+                    album_id: album.id.clone(),
+                    album: album.title.clone(),
+                    artist: album.artist.clone(),
+                    source: track.path.clone(),
+                    file_name: track.file_name.clone(),
+                    quality: quality_label(track),
+                    reasons: track_problems(track).iter().filter(|p| p.skips()).map(|p| p.message()).collect(),
+                    convertible,
+                    conversion: spec.as_ref().map(|s| s.description.clone()),
+                });
+                match (&spec, options.unplayable) {
+                    (Some(spec), Some(Unplayable::Convert)) => convert_spec = Some(spec.clone()),
+                    (_, choice) => {
+                        let mut reason = problem.message();
+                        if !convertible {
+                            reason.push_str(&format!(" PodSync cannot convert {} files.", track.format));
+                        } else if choice == Some(Unplayable::Skip) {
+                            reason.push_str(" Skipped at your request.");
+                        }
+                        planned.skipped.push(Skipped { source: track.path.clone(), rel: None, reason });
+                        continue;
+                    }
+                }
+            } else if let Some(spec) = spec {
+                // Save battery: playable, but the iPod would convert it while playing.
+                convert_spec = Some(spec);
             }
             if let Some(at) = index.find(track) {
                 let shown = if at.is_empty() { "/Music".into() } else { format!("/Music/{at}") };
@@ -227,6 +329,12 @@ pub fn plan_sync(
                 continue;
             }
             let mut name = component(&track.file_name);
+            if convert_spec.is_some() {
+                name = match name.rsplit_once('.') {
+                    Some((stem, _)) => format!("{stem}.flac"),
+                    None => format!("{name}.flac"),
+                };
+            }
             // Two discs with "01 Intro.flac" each: put the disc in front.
             if names.contains(&name.to_lowercase()) {
                 name = format!("{}-{name}", track.disc.unwrap_or(2));
@@ -255,14 +363,45 @@ pub fn plan_sync(
                 });
                 continue;
             }
-            let edit = options.tag_edits.get(&track.path).filter(|e| !e.is_empty()).cloned();
+            let mut edit = options.tag_edits.get(&track.path).cloned().unwrap_or_default();
+            let mut tag_changes = Vec::new();
+            if let Some(numbering) = numberings.get(&track.path) {
+                let mut from_name = TagEdit::default();
+                if edit.track.is_none() {
+                    from_name.track = Some(numbering.track.to_string());
+                }
+                if edit.disc.is_none() {
+                    from_name.disc = numbering.disc.map(|d| d.to_string());
+                }
+                if from_name.track.is_some() {
+                    tag_changes.push(numbering.describe());
+                    edit.track = from_name.track;
+                    edit.disc = edit.disc.or(from_name.disc);
+                }
+            }
+            let described = {
+                let mut shown = edit.clone();
+                if !tag_changes.is_empty() {
+                    shown.track = options.tag_edits.get(&track.path).and_then(|e| e.track.clone());
+                    shown.disc = options.tag_edits.get(&track.path).and_then(|e| e.disc.clone());
+                }
+                shown.describe()
+            };
+            tag_changes.extend(described);
+            let edit = Some(edit).filter(|e| !e.is_empty());
+            let size = match &convert_spec {
+                Some(spec) => convert::estimate_size(track, spec),
+                None => track.size,
+            };
             planned.copies.push(PlannedCopy {
                 source: track.path.clone(),
                 dest,
                 rel,
-                size: track.size,
-                tag_changes: edit.as_ref().map(|e| e.describe()).unwrap_or_default(),
+                size,
+                tag_changes,
                 edit,
+                convert: convert_spec,
+                quality: quality_label(track),
             });
         }
         planned.notes.dedup();
@@ -338,6 +477,20 @@ pub fn plan_sync(
             human_bytes(free)
         ));
     }
+    let convert_count = planned_albums
+        .iter()
+        .flat_map(|a| a.copies.iter())
+        .filter(|c| c.convert.is_some())
+        .count();
+    let missing_extensions = missing_extensions(root, albums, &planned_albums);
+    for m in &missing_extensions {
+        warnings.push(format!(
+            "The {} extension is not installed on the iPod: {} stay at 0:00 until you install it with the RepriseOS Installer.",
+            m.name,
+            if m.songs == 1 { "1 song".to_string() } else { format!("{} songs", m.songs) }
+        ));
+    }
+    let needs_decision = !affected.is_empty() && options.unplayable.is_none();
     SyncPlan {
         ipod_root: root.to_path_buf(),
         albums: planned_albums,
@@ -349,7 +502,47 @@ pub fn plan_sync(
         tag_change_count,
         skip_count,
         warnings,
+        affected,
+        needs_decision,
+        convert_count,
+        missing_extensions,
     }
+}
+
+/// Format extensions the planned songs need (a converted copy needs FLAC) and the iPod lacks.
+/// Nothing is said about an iPod without /Reprise/Extensions.
+fn missing_extensions(root: &Path, albums: &[Album], planned: &[PlannedAlbum]) -> Vec<MissingExtension> {
+    if !root.join("Reprise/Extensions").is_dir() {
+        return Vec::new();
+    }
+    let installed = crate::checks::installed_extensions(root);
+    let mut songs: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+    for planned_album in planned {
+        let Some(album) = albums.iter().find(|a| a.id == planned_album.album_id) else {
+            continue;
+        };
+        for copy in &planned_album.copies {
+            let id = if copy.convert.is_some() {
+                Some("flac")
+            } else {
+                album.tracks.iter().find(|t| t.path == copy.source).and_then(|t| t.needs.as_deref())
+            };
+            if let Some((id, _)) = id.and_then(|id| FORMAT_EXTENSIONS.iter().find(|(e, _)| *e == id)) {
+                *songs.entry(id).or_default() += 1;
+            }
+        }
+    }
+    FORMAT_EXTENSIONS
+        .iter()
+        .filter_map(|(id, name)| {
+            let n = *songs.get(id)?;
+            (!installed.contains(&id.replace('-', ""))).then(|| MissingExtension {
+                id: (*id).into(),
+                name: (*name).into(),
+                songs: n,
+            })
+        })
+        .collect()
 }
 
 pub fn human_bytes(bytes: u64) -> String {

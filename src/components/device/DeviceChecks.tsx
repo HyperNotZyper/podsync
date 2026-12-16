@@ -2,7 +2,7 @@ import React from "react";
 import { backend, errorText } from "../../lib/backend";
 import { appendSessionLog } from "../../lib/sessionLog";
 import { scanIpod, useApp } from "../../lib/store";
-import type { Check } from "../../lib/types";
+import type { Check, CheckFix, SyncProgress } from "../../lib/types";
 import { Button } from "../ui/Button";
 import { CheckList, CheckStatusIndicator } from "../ui/CheckList";
 import { ConfirmSheet } from "../ui/ConfirmSheet";
@@ -12,7 +12,8 @@ export function DeviceChecks({ onOpenLibraryIssues }: { onOpenLibraryIssues: () 
   const { device, ipod, ipodScan } = useApp();
   const [checks, setChecks] = React.useState<Check[] | null>(null);
   const [error, setError] = React.useState<string | null>(null);
-  const [confirm, setConfirm] = React.useState<Check | null>(null);
+  const [confirm, setConfirm] = React.useState<{ check: Check; fix: CheckFix } | null>(null);
+  const [converting, setConverting] = React.useState<SyncProgress | null>(null);
   const [running, setRunning] = React.useState<string | null>(null);
   const root = device?.root;
 
@@ -31,23 +32,50 @@ export function DeviceChecks({ onOpenLibraryIssues }: { onOpenLibraryIssues: () 
     };
   }, [root, ipod]);
 
-  async function runFix(check: Check) {
-    if (!root || !check.fix) return;
-    if (check.fix.action === "open-library-issues") {
+  async function runFix(check: Check, fix: CheckFix | null = check.fix) {
+    if (!root || !fix) return;
+    if (fix.action === "open-library-issues") {
       onOpenLibraryIssues();
       return;
     }
     setRunning(check.id);
     setError(null);
     try {
-      const message = await backend().invoke<string>("run_fix", { root, action: check.fix.action });
+      let message: string;
+      if (fix.action === "convert-unplayable") {
+        // Converting takes a while: it reports its progress and can be cancelled.
+        const channel = backend().createChannel<SyncProgress>();
+        channel.onmessage = setConverting;
+        message = await backend().invoke<string>("convert_unplayable", {
+          root,
+          onProgress: channel,
+        });
+      } else {
+        message = await backend().invoke<string>("run_fix", { root, action: fix.action });
+      }
       appendSessionLog(message);
     } catch (e) {
       setError(errorText(e));
     } finally {
       setRunning(null);
+      setConverting(null);
       await scanIpod();
     }
+  }
+
+  function fixButton(check: Check, fix: CheckFix) {
+    const named = check.id === "unplayable" || check.id === "track-numbers";
+    return (
+      <Button.Root
+        key={fix.action}
+        size="compact"
+        className="h-8 min-w-16 shrink-0 px-3.5 text-[12px]"
+        disabled={running !== null || ipodScan.status === "scanning" || device?.readOnly}
+        onClick={() => (fix.confirm ? setConfirm({ check, fix }) : void runFix(check, fix))}
+      >
+        {fix.label === "Fix in Library" || named ? fix.label : "Fix"}
+      </Button.Root>
+    );
   }
 
   if (!checks) {
@@ -79,6 +107,18 @@ export function DeviceChecks({ onOpenLibraryIssues }: { onOpenLibraryIssues: () 
                 <div className="min-w-0 flex-1">
                   <CheckList.Label>{check.title}</CheckList.Label>
                   <p className="text-[12.5px] leading-5 text-body">{check.summary}</p>
+                  {running === check.id && converting && (
+                    <p role="status" className="text-[12px] text-focus">
+                      Converting {converting.convertIndex ?? 1} of {converting.convertCount ?? 1}…{" "}
+                      <button
+                        type="button"
+                        className="cursor-pointer underline"
+                        onClick={() => void backend().invoke("cancel_sync")}
+                      >
+                        Cancel
+                      </button>
+                    </p>
+                  )}
                 </div>
                 {check.id === "extensions" && check.status === "warning" && (
                   <ExternalLink
@@ -88,18 +128,8 @@ export function DeviceChecks({ onOpenLibraryIssues }: { onOpenLibraryIssues: () 
                     Get the RepriseOS Installer
                   </ExternalLink>
                 )}
-                {check.fix && (
-                  <Button.Root
-                    size="compact"
-                    className="h-8 min-w-16 shrink-0 px-3.5 text-[12px]"
-                    disabled={
-                      running !== null || ipodScan.status === "scanning" || device?.readOnly
-                    }
-                    onClick={() => (check.fix?.confirm ? setConfirm(check) : void runFix(check))}
-                  >
-                    {check.fix.label === "Fix in Library" ? check.fix.label : "Fix"}
-                  </Button.Root>
-                )}
+                {check.fix && fixButton(check, check.fix)}
+                {(check.moreFixes ?? []).map((fix) => fixButton(check, fix))}
               </div>
               <details className="mt-1 text-[12px] text-body">
                 <summary className="cursor-pointer select-none text-muted hover:text-ink">
@@ -118,12 +148,13 @@ export function DeviceChecks({ onOpenLibraryIssues }: { onOpenLibraryIssues: () 
           </CheckList.Item>
         ))}
       </CheckList.Root>
-      {confirm?.fix && (
+      {confirm && (
         <ConfirmSheet
           title={confirm.fix.label}
           message={confirm.fix.confirm}
           confirmLabel={confirm.fix.label}
-          onConfirm={() => runFix(confirm)}
+          danger={confirm.fix.action === "remove-unplayable"}
+          onConfirm={() => runFix(confirm.check, confirm.fix)}
           onClose={() => setConfirm(null)}
         />
       )}

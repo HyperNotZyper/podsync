@@ -149,3 +149,38 @@ pub async fn set_ipod_cover(
     })
     .await
 }
+
+/// The tag changes "Fix track order" would make for an album on the iPod: the numbers in the file
+/// names. Writes nothing.
+#[tauri::command]
+pub fn plan_track_order(app: AppHandle, album_id: String) -> Result<Vec<podsync_core::trackorder::Numbering>, String> {
+    let state = app.state::<AppState>();
+    let lib = lock(&state.ipod)?;
+    let album = lib.as_ref().and_then(|l| l.albums.iter().find(|a| a.id == album_id)).ok_or("That album is no longer on the iPod.")?;
+    Ok(album.order.changes(&album.tracks))
+}
+
+/// Writes the track numbers from the file names into the songs of an album on the iPod, with a
+/// backup of the old tags that can be undone. The GUI shows the preview and asks first.
+#[tauri::command]
+pub async fn fix_track_order(app: AppHandle, album_id: String) -> Result<podsync_core::tags::TagBackup, String> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let _writing = state.writing.try_lock().map_err(|_| "Another task is still running.")?;
+        let lib = lock(&state.ipod)?.clone().ok_or("Scan the iPod first.")?;
+        let album = lib.albums.iter().find(|a| a.id == album_id).ok_or("That album is no longer on the iPod.")?;
+        let changes = album.order.changes(&album.tracks);
+        if changes.is_empty() {
+            return Err("The file names give no track numbers to write.".into());
+        }
+        let edits: Vec<_> = changes.iter().map(|n| (n.path.clone(), n.edit())).collect();
+        let backup = podsync_core::tags::apply_with_backup(&edits, &state.paths.tag_backups_dir(), &format!("Track numbers of \"{}\" from the file names", album.title))?;
+        let mut cache = lock(&state.cache)?;
+        for (p, _) in &edits {
+            cache.forget(p);
+        }
+        log(&app, format!("Wrote track numbers from the file names for {} songs of \"{}\" (backup {}).", edits.len(), album.title, backup.id));
+        Ok(backup)
+    })
+    .await
+}

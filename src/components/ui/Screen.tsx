@@ -1,5 +1,6 @@
 // InstallerScreen from the RepriseOS Installer (GPL-3.0), without its icons.
 import type React from "react";
+import warningIcon from "../../assets/warning.svg";
 import { useHeadingFocus } from "../../hooks/useHeadingFocus";
 import { cn } from "../../lib/cn";
 
@@ -36,4 +37,19 @@ const Actions: React.FC<React.ComponentProps<"div">> = ({ className, ...props })
   />
 );
 
-export const Screen = { Root, Title, Description, Actions };
+/** The warning symbol of the installer's beta warning. */
+function WarningSymbol({ compact }: { compact?: boolean }) {
+  return (
+    <img
+      src={warningIcon}
+      alt=""
+      draggable={false}
+      className={cn(
+        "object-contain drop-shadow-sm select-none",
+        compact ? "mt-0.5 size-7 shrink-0" : "mx-auto mb-4 h-16 w-18",
+      )}
+    />
+  );
+}
+
+export const Screen = { Root, Title, Description, Actions, Symbol: WarningSymbol };

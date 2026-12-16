@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-/// Version 2 added what each format extension needs.
-const VERSION: u32 = 2;
+/// Version 2 added what each format extension needs; version 3 the bitrate.
+const VERSION: u32 = 3;
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct ScanCache {

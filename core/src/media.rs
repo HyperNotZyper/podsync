@@ -58,7 +58,19 @@ pub struct TrackInfo {
     pub sample_rate: Option<u32>,
     pub bit_depth: Option<u8>,
     pub channels: Option<u8>,
+    /// Bitrate in kbit/s, as far as the file says (lossy formats mostly).
+    #[serde(default)]
+    pub bitrate: Option<u32>,
     pub pictures: Vec<PictureInfo>,
+    /// Track and disc number read from the file name, when the album's tags lack them and the
+    /// names give a clear order. Set when the album is built; never written by itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name_track: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name_disc: Option<u32>,
+    /// Source tracks: the song is already on the iPod.
+    #[serde(default)]
+    pub on_ipod: bool,
     /// The RepriseOS format extension that plays the file, by catalog id; None for Apple's own.
     #[serde(default)]
     pub needs: Option<String>,
@@ -198,6 +210,7 @@ pub fn read_track(path: &Path) -> Result<TrackInfo> {
         sample_rate: props.sample_rate(),
         bit_depth: props.bit_depth(),
         channels: props.channels(),
+        bitrate: props.audio_bitrate().or(props.overall_bitrate()),
         ..Default::default()
     };
     if tagged.file_type() == FileType::Mp4 {
@@ -271,6 +284,32 @@ pub fn embedded_picture(path: &Path) -> Result<Option<Vec<u8>>> {
     Ok(first)
 }
 
+/// What a file is, always with its quality: "FLAC · 16-bit · 44.1 kHz" for lossless formats,
+/// "MP3 · 320 kbps" for lossy ones. What is not known is left out; the format is always there.
+pub fn quality_label(track: &TrackInfo) -> String {
+    let format = if track.format.is_empty() { "Audio" } else { track.format.as_str() };
+    let mut parts = vec![format.to_string()];
+    let lossy = matches!(format, "MP3" | "AAC" | "Opus" | "Vorbis" | "Speex");
+    if lossy {
+        match track.bitrate.filter(|b| *b > 0) {
+            Some(kbps) => parts.push(format!("{kbps} kbps")),
+            None => {
+                if let Some(rate) = track.sample_rate {
+                    parts.push(format!("{} kHz", crate::convert::khz(rate)));
+                }
+            }
+        }
+    } else {
+        if let Some(bits) = track.bit_depth.filter(|b| *b > 0) {
+            parts.push(format!("{bits}-bit"));
+        }
+        if let Some(rate) = track.sample_rate {
+            parts.push(format!("{} kHz", crate::convert::khz(rate)));
+        }
+    }
+    parts.join(" · ")
+}
+
 /// Problems the RepriseOS format extensions and FAT32 have with a file.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", tag = "kind")]
@@ -342,6 +381,23 @@ mod tests {
         big.album = Some("A".into());
         big.size = 1;
         assert_eq!(track_problems(&big), vec![TrackProblem::Converted]);
+    }
+
+    #[test]
+    fn the_quality_is_always_shown_in_full() {
+        let flac = TrackInfo { format: "FLAC".into(), bit_depth: Some(16), sample_rate: Some(44_100), ..Default::default() };
+        assert_eq!(quality_label(&flac), "FLAC · 16-bit · 44.1 kHz");
+        let hires = TrackInfo { format: "FLAC".into(), bit_depth: Some(24), sample_rate: Some(192_000), ..Default::default() };
+        assert_eq!(quality_label(&hires), "FLAC · 24-bit · 192 kHz");
+        let mp3 = TrackInfo { format: "MP3".into(), bitrate: Some(320), sample_rate: Some(44_100), ..Default::default() };
+        assert_eq!(quality_label(&mp3), "MP3 · 320 kbps");
+        let opus = TrackInfo { format: "Opus".into(), bitrate: Some(128), bit_depth: Some(16), ..Default::default() };
+        assert_eq!(quality_label(&opus), "Opus · 128 kbps");
+        let unknown_rate = TrackInfo { format: "AAC".into(), sample_rate: Some(44_100), ..Default::default() };
+        assert_eq!(quality_label(&unknown_rate), "AAC · 44.1 kHz");
+        let nothing = TrackInfo { format: "MP3".into(), ..Default::default() };
+        assert_eq!(quality_label(&nothing), "MP3");
+        assert_eq!(quality_label(&TrackInfo::default()), "Audio");
     }
 
     #[test]

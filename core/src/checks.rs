@@ -37,6 +37,9 @@ pub struct Check {
     pub detail: String,
     pub items: Vec<String>,
     pub fix: Option<Fix>,
+    /// Other fixes of the same check, for example "Remove from iPod" next to "Convert".
+    #[serde(default)]
+    pub more_fixes: Vec<Fix>,
 }
 
 fn normalize(name: &str) -> String {
@@ -147,6 +150,7 @@ pub fn run_checks(root: &Path, ipod: &Library, source: Option<&Library>) -> Vec<
             })
             .collect(),
         fix: None,
+        more_fixes: Vec::new(),
     });
 
     let loose = &ipod.loose;
@@ -169,6 +173,7 @@ pub fn run_checks(root: &Path, ipod: &Library, source: Option<&Library>) -> Vec<
                 count(loose.len(), "file", "files")
             )),
         }),
+        more_fixes: Vec::new(),
     });
 
     let without: Vec<_> = ipod.albums.iter().filter(|a| a.cover_file.is_none()).collect();
@@ -204,6 +209,7 @@ pub fn run_checks(root: &Path, ipod: &Library, source: Option<&Library>) -> Vec<
             label: "Make covers".into(),
             confirm: None,
         }),
+        more_fixes: Vec::new(),
     });
 
     let bad = unsafe_covers(ipod);
@@ -223,6 +229,7 @@ pub fn run_checks(root: &Path, ipod: &Library, source: Option<&Library>) -> Vec<
             label: "Convert covers".into(),
             confirm: Some(format!("Convert {}? The originals are kept as .original files.", count(bad.len(), "cover", "covers"))),
         }),
+        more_fixes: Vec::new(),
     });
 
     let split: Vec<_> = ipod
@@ -246,6 +253,103 @@ pub fn run_checks(root: &Path, ipod: &Library, source: Option<&Library>) -> Vec<
             label: "Fix in Library".into(),
             confirm: None,
         }),
+        more_fixes: Vec::new(),
+    });
+
+    let unplayable = crate::fixes::unplayable_on_ipod(ipod);
+    let convertible = unplayable.iter().filter(|t| crate::convert::is_fixable(t)).count();
+    checks.push(Check {
+        id: "unplayable".into(),
+        title: "Songs the iPod cannot play".into(),
+        status: if unplayable.is_empty() { CheckStatus::Ok } else { CheckStatus::Warning },
+        summary: if unplayable.is_empty() {
+            "Every song on the iPod is within what its format extension plays.".into()
+        } else {
+            format!(
+                "{} on the iPod will not play ({convertible} can be converted).",
+                count(unplayable.len(), "song", "songs")
+            )
+        },
+        detail: "FLAC, WavPack and WAV/AIFF above 96 kHz, and files with more than two channels, are skipped by the iPod. Convert replaces each song by a FLAC copy the iPod can play (the sample rate comes down to 96 or 88.2 kHz, more than two channels become stereo; tags and cover stay), after you confirm. The converted copy is checked before the original goes. Remove deletes the song from the iPod; your music folder is not touched.".into(),
+        items: unplayable
+            .iter()
+            .map(|t| {
+                let why = crate::media::track_problems(t)
+                    .iter()
+                    .find(|p| p.skips())
+                    .map(|p| p.message())
+                    .unwrap_or_default();
+                let rel = t
+                    .path
+                    .strip_prefix(root)
+                    .map(|p| format!("/{}", crate::paths::slashed(p)))
+                    .unwrap_or_else(|_| t.file_name.clone());
+                format!("{rel} ({}): {why}", crate::media::quality_label(t))
+            })
+            .collect(),
+        fix: (convertible > 0).then(|| Fix {
+            action: "convert-unplayable".into(),
+            label: "Convert".into(),
+            confirm: Some(format!(
+                "Replace {} on the iPod by converted FLAC copies that the iPod can play? The files on the iPod are replaced; your music folder is not touched. PodSync checks each copy before the original is removed.",
+                count(convertible, "song", "songs")
+            )),
+        }),
+        more_fixes: (!unplayable.is_empty())
+            .then(|| Fix {
+                action: "remove-unplayable".into(),
+                label: "Remove from iPod".into(),
+                confirm: Some(format!(
+                    "Delete {} from the iPod? This cannot be undone. Your music folder is not touched.",
+                    count(unplayable.len(), "song", "songs")
+                )),
+            })
+            .into_iter()
+            .collect(),
+    });
+
+    let numbering: Vec<_> = ipod
+        .albums
+        .iter()
+        .filter(|a| a.issue(&IssueKind::TrackNumbers).is_some())
+        .collect();
+    let fixable_numbering = numbering
+        .iter()
+        .filter(|a| matches!(a.order, crate::trackorder::Order::FromNames { .. }))
+        .count();
+    checks.push(Check {
+        id: "track-numbers".into(),
+        title: "Track numbers missing".into(),
+        status: if numbering.is_empty() { CheckStatus::Ok } else { CheckStatus::Warning },
+        summary: if numbering.is_empty() {
+            "Every album has its own track number on each song.".into()
+        } else {
+            format!(
+                "{} with missing or duplicate track numbers ({fixable_numbering} can be fixed from the file names).",
+                count(numbering.len(), "album", "albums")
+            )
+        },
+        detail: "Folder Sync and the iPod play an album in TRACKNUMBER order. When it is missing or used twice, PodSync can read the order from the file names (001_Song, 01 - Song, 1-03 Song, CD2 05 Song) and write TRACKNUMBER and DISCNUMBER. Every change is backed up first and can be undone in the Library.".into(),
+        items: numbering
+            .iter()
+            .map(|a| {
+                let how = match &a.order {
+                    crate::trackorder::Order::FromNames { .. } => "order from the file names".to_string(),
+                    crate::trackorder::Order::Unclear { reason } => format!("cannot be fixed: {reason}"),
+                    crate::trackorder::Order::Fine => String::new(),
+                };
+                format!("/Music/{}: {how}", a.folder.clone().unwrap_or_default())
+            })
+            .collect(),
+        fix: (fixable_numbering > 0).then(|| Fix {
+            action: "fix-track-order".into(),
+            label: "Fix track order".into(),
+            confirm: Some(format!(
+                "Write track numbers from the file names for {}? PodSync backs up the old tags first; you can undo it in the Library.",
+                count(fixable_numbering, "album", "albums")
+            )),
+        }),
+        more_fixes: Vec::new(),
     });
 
     let state = artwork_db_state(root);
@@ -270,6 +374,7 @@ pub fn run_checks(root: &Path, ipod: &Library, source: Option<&Library>) -> Vec<
             label: "Rename to ArtworkDB.bak".into(),
             confirm: Some("Rename ArtworkDB to ArtworkDB.bak? Covers of music that iTunes put on the iPod will no longer show; Folder Sync rebuilds covers for the music in /Music. The old file is kept, so you can rename it back.".into()),
         }),
+        more_fixes: Vec::new(),
     });
 
     let itunes = itunes_music(root);
@@ -287,6 +392,7 @@ pub fn run_checks(root: &Path, ipod: &Library, source: Option<&Library>) -> Vec<
         detail: "iTunes keeps its music in iPod_Control/Music under names like F12/ABCD.m4a. Files with other names were probably copied by hand; Folder Sync ignores them. PodSync only shows them and changes nothing here.".into(),
         items: itunes.foreign.iter().take(200).cloned().collect(),
         fix: None,
+        more_fixes: Vec::new(),
     });
 
     checks

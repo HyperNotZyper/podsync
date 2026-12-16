@@ -20,6 +20,8 @@ pub const PART_SUFFIX: &str = ".podsync-part";
 #[serde(rename_all = "camelCase")]
 pub enum Phase {
     Copy,
+    /// Making a converted copy; `convert_index` of `convert_count` says which.
+    Convert,
     Verify,
     Cover,
     Tags,
@@ -35,6 +37,11 @@ pub struct SyncProgress {
     pub count: usize,
     pub bytes_done: u64,
     pub bytes_total: u64,
+    /// While converting: the number of the file being converted (from 1) and how many there are.
+    #[serde(default)]
+    pub convert_index: usize,
+    #[serde(default)]
+    pub convert_count: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -55,6 +62,9 @@ pub struct SyncReport {
     /// Copies whose size or checksum differ from the source.
     pub mismatched: Vec<Failure>,
     pub covers: usize,
+    /// Copies that were converted (they count in `copied` too).
+    #[serde(default)]
+    pub converted: usize,
     pub tag_edits: usize,
     pub tag_backup: Option<String>,
     pub cancelled: bool,
@@ -225,6 +235,47 @@ fn copy_one(
     }
 }
 
+enum ConvertOutcome {
+    /// Converted, verified and in place; the size of the new file.
+    Done(u64),
+    Exists,
+    Cancelled,
+    Failed(String),
+}
+
+/// Converts one song into its place on the iPod: written under a temporary name, decoded again to
+/// check its length, and only then renamed into place. Nothing is overwritten.
+fn convert_copy(
+    copy: &crate::plan::PlannedCopy,
+    spec: &crate::convert::ConvertSpec,
+    cancel: &AtomicBool,
+    progress: &mut dyn FnMut(f32),
+) -> ConvertOutcome {
+    use crate::convert::{convert_file, ConvertError};
+    if copy.dest.exists() {
+        return ConvertOutcome::Exists;
+    }
+    let part = part_path(&copy.dest);
+    let _ = std::fs::remove_file(&part);
+    match convert_file(&copy.source, &part, spec, cancel, progress) {
+        Ok(_) => {}
+        Err(ConvertError::Cancelled) => return ConvertOutcome::Cancelled,
+        Err(ConvertError::Failed(e)) => return ConvertOutcome::Failed(e),
+    }
+    let size = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
+    match rename_no_replace(&part, &copy.dest) {
+        Ok(()) => ConvertOutcome::Done(size),
+        Err(e) => {
+            let _ = std::fs::remove_file(&part);
+            if e.kind() == std::io::ErrorKind::AlreadyExists {
+                ConvertOutcome::Exists
+            } else {
+                ConvertOutcome::Failed(crate::io_err(copy.dest.display(), e))
+            }
+        }
+    }
+}
+
 /// Runs a plan. `log` receives one line per event; `progress` is called as
 /// bytes move. Setting `cancel` stops after cleaning up the current file.
 pub fn execute(
@@ -243,6 +294,8 @@ pub fn execute(
     }
     let copies: Vec<_> = plan.albums.iter().flat_map(|a| a.copies.iter()).collect();
     let count = copies.len();
+    let convert_count = copies.iter().filter(|c| c.convert.is_some()).count();
+    let mut convert_done = 0usize;
     let bytes_total = plan.bytes;
     let mut bytes_done = 0u64;
     let mut edits: Vec<(PathBuf, TagEdit)> = Vec::new();
@@ -264,7 +317,52 @@ pub fn execute(
             count,
             bytes_done: done,
             bytes_total,
+            convert_index: convert_done,
+            convert_count,
         };
+        if let Some(spec) = &copy.convert {
+            let start = bytes_done;
+            bytes_done = start + copy.size;
+            let number = convert_done + 1;
+            let emit_convert = |fraction: f32| {
+                let mut p = emit(Phase::Convert, start + (copy.size as f64 * fraction as f64) as u64);
+                p.convert_index = number;
+                p.convert_count = convert_count;
+                p
+            };
+            progress(emit_convert(0.0));
+            match convert_copy(copy, spec, cancel, &mut |f| progress(emit_convert(f))) {
+                ConvertOutcome::Done(actual) => {
+                    convert_done += 1;
+                    report.copied += 1;
+                    report.verified += 1;
+                    report.converted += 1;
+                    report.bytes += actual;
+                    log(format!("Converted and verified {} ({}).", copy.rel, spec.description));
+                    if let Some(edit) = &copy.edit {
+                        edits.push((copy.dest.clone(), edit.clone()));
+                    }
+                }
+                ConvertOutcome::Exists => {
+                    log(format!("Skipped {}: a file with this name already exists.", copy.rel));
+                    report.skipped.push(Skipped {
+                        source: copy.source.clone(),
+                        rel: Some(copy.rel.clone()),
+                        reason: "A file with this name already exists.".into(),
+                    });
+                }
+                ConvertOutcome::Cancelled => {
+                    log(format!("Cancelled while converting {}; the partial file was removed.", copy.rel));
+                    report.cancelled = true;
+                    break;
+                }
+                ConvertOutcome::Failed(error) => {
+                    log(format!("Could not convert {}: {error}", copy.rel));
+                    report.failed.push(Failure { rel: copy.rel.clone(), error });
+                }
+            }
+            continue;
+        }
         progress(emit(Phase::Copy, bytes_done));
         let start = bytes_done;
         let mut moved = 0u64;
@@ -333,6 +431,8 @@ pub fn execute(
                 count: covers.len(),
                 bytes_done,
                 bytes_total,
+                convert_index: convert_done,
+                convert_count,
             });
             match write_cover(planned) {
                 Ok(true) => {
@@ -356,6 +456,8 @@ pub fn execute(
             count: edits.len(),
             bytes_done,
             bytes_total,
+            convert_index: convert_done,
+            convert_count,
         });
         match apply_with_backup(&edits, backups, "Tags of the copies on the iPod") {
             Ok(backup) => {
@@ -381,6 +483,8 @@ pub fn execute(
         count,
         bytes_done,
         bytes_total,
+        convert_index: convert_done,
+        convert_count,
     });
     log(format!(
         "Sync {}: {} copied, {} skipped, {} failed, {} checksum problems, {} covers.",

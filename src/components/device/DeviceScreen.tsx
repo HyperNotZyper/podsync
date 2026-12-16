@@ -1,5 +1,12 @@
 import { useHeadingFocus } from "../../hooks/useHeadingFocus";
-import { chooseIpodFolder, scanIpod, selectDevice, setAutoOptions, useApp } from "../../lib/store";
+import {
+  chooseIpodFolder,
+  scanIpod,
+  selectDevice,
+  setAutoOptions,
+  setConvertSettings,
+  useApp,
+} from "../../lib/store";
 import { Button } from "../ui/Button";
 import { HomeButton } from "../ui/HomeButton";
 import { IpodIcon } from "../ui/IpodIcon";
@@ -91,6 +98,47 @@ export function DeviceScreen({ onBack, onOpenLibraryIssues }: DeviceScreenProps)
               />
               Then eject the iPod safely
             </label>
+          </div>
+          <h2 className="sidebar-heading mt-7 mb-2">Songs the iPod cannot play</h2>
+          <div className="space-y-2 px-2 text-[13px]">
+            <p className="text-body">
+              The iPod skips songs above 96 kHz and songs with more than two channels. Before such
+              songs are synced, PodSync asks what to do. Converting only changes the copy on the
+              iPod; your music folder is never touched.
+            </p>
+            <fieldset className="space-y-1 border-0 p-0">
+              <legend className="sr-only">When songs the iPod cannot play are synced</legend>
+              {(
+                [
+                  [null, "Ask me every time"],
+                  ["convert", "Always convert (downsample)"],
+                  ["skip", "Always skip these songs"],
+                ] as const
+              ).map(([value, label]) => (
+                <label key={label} className="flex cursor-pointer items-center gap-2">
+                  <input
+                    type="radio"
+                    name="convert-choice"
+                    className="app-checkbox"
+                    checked={(settings.convertChoice ?? null) === value}
+                    onChange={() => void setConvertSettings({ convertChoice: value })}
+                  />
+                  {label}
+                </label>
+              ))}
+            </fieldset>
+            <label className="flex cursor-pointer items-center gap-2">
+              <input
+                type="checkbox"
+                className="app-checkbox"
+                checked={settings.saveBattery ?? false}
+                onChange={(e) => void setConvertSettings({ saveBattery: e.target.checked })}
+              />
+              Save battery: also convert songs above 16-bit or 48 kHz to 16-bit
+            </label>
+            <p className="pl-6 text-[12px] text-muted">
+              The iPod plays these songs but converts them while playing, which uses more battery.
+            </p>
           </div>
           <div className="mt-8 border-t border-line pt-6">
             <EjectPanel />

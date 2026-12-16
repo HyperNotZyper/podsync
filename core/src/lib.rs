@@ -7,6 +7,7 @@
 pub mod artwork;
 pub mod cache;
 pub mod checks;
+pub mod convert;
 pub mod cover;
 pub mod device;
 pub mod discover;
@@ -22,6 +23,7 @@ pub mod settings;
 pub mod sysinfo;
 pub mod sync;
 pub mod tags;
+pub mod trackorder;
 
 /// Errors are plain sentences: they end up in the GUI and in the sync log.
 pub type Result<T> = std::result::Result<T, String>;
