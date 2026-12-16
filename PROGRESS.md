@@ -203,3 +203,32 @@ release workflow.
 - [x] Public-readiness: full git history searched for personal paths, email addresses, device
       names and tokens: nothing found. SECURITY.md and issue templates added. COPYING is GPL-3.0.
 - [ ] The repository is still private; no release and no tag exist.
+
+## Task 6: status per point (nothing committed yet, nothing pushed)
+
+Legend: done = implemented, tested and seen in the running app; partial = something still open.
+
+1. **Window (system title bar)**: done on KDE Wayland. Own GTK header bar removed; the frame is drawn
+   by KDE (title "PodSync", three buttons side by side). Checked through KWin: maximize, restore,
+   minimize, move work; minimum 800x640 is enforced; Device screen heading and scrolling are fine at
+   800x640. Not tested: GNOME, Windows (unchanged code path).
+2. **Quality always shown**: done (chips, song table, dialog, sync preview; mixed albums give
+   "Mixed quality" or a range with a tooltip). Vitest `tests/quality.test.ts`.
+3. **Warning + downsample**: done. Pure-Rust converter, verified re-decode, cancel, dialog, progress,
+   settings on the Device screen, "Convert" / "Remove from iPod" fixes. Run in the real app with a
+   24-bit/192 kHz album and a 6-channel file: outputs 24-bit/96 kHz and stereo, `flac -t` passes,
+   originals untouched. Found and fixed one bug there (the preview did not follow the choice).
+   Partial: the conversion progress and the Device-screen fixes are covered by core tests but were not
+   driven through the UI; no Vitest for the dialog yet. Not tested: real iPod playback.
+4. **Extensions**: done. Long text removed from the Device card; detection reads /Reprise/Extensions
+   (health check and the sync warning share it).
+5. **Track order from file name**: done in core and in the sync preview/copies (seen in the app:
+   "Track number from file name: 001 → 1", iPod copy tagged, original untouched). Partial: the
+   Library "Fix track order" button was not driven through the UI.
+6. **Add individual songs**: partial. Core tests cover add part, add the rest, no duplicates; the UI
+   ("Add N selected songs", "Partly on iPod") is written but not yet seen in the running app.
+7. **Requirements / install**: done (not run on Windows). README "Requirements" and "First run",
+   PKGBUILD, deb/rpm depends, install.sh message, test.yml and release.yml use the same list
+   (udisks2 is now a dependency, libayatana-appindicator added to the build lists).
+8. **Delivery**: checks green: cargo test --workspace, clippy, typecheck, Biome, Vitest (36), Python
+   (11). Waiting: your review of the screenshots and the diff before any commit.

@@ -71,6 +71,45 @@ bundler's `strip` does not understand Arch's newer binaries. Releases are built 
 GitHub Actions (see "Releases and versions" below); a run can also be started by hand from
 Actions → Release.
 
+## Requirements
+
+PodSync needs nothing extra to downsample hi-res music: the converter is built in (pure Rust), so no
+ffmpeg, flac or sox is needed.
+
+**To run**
+
+| | Linux | Windows |
+| --- | --- | --- |
+| Web view | `webkit2gtk-4.1` | WebView2 (already part of Windows 10/11; the installer fetches it if missing) |
+| Mount and eject the iPod | `udisks2` | nothing |
+| Arch / CachyOS | `sudo pacman -S webkit2gtk-4.1 gtk3 udisks2` | |
+| Debian / Ubuntu | `sudo apt install libwebkit2gtk-4.1-0 libgtk-3-0 udisks2` | |
+| Fedora | `sudo dnf install webkit2gtk4.1 gtk3 udisks2` | |
+| Windows | | `winget install Microsoft.EdgeWebView2Runtime` |
+
+The `.deb`, `.rpm` and Arch packages pull these in themselves.
+
+**To build from source**
+
+| | Linux | Windows |
+| --- | --- | --- |
+| Toolchain | Rust (stable), Node.js 22+, pnpm | Rust (stable), Node.js 22+, pnpm |
+| Tauri libraries | webkit2gtk-4.1, GTK 3, librsvg, libayatana-appindicator, patchelf, a C compiler | Visual Studio Build Tools (C++ workload), WebView2 |
+| Installers | `rpm` and `libfuse2` for the AppImage | NSIS and WiX (Tauri downloads them) |
+| Arch / CachyOS | `sudo pacman -S --needed base-devel rust nodejs pnpm webkit2gtk-4.1 gtk3 librsvg libayatana-appindicator patchelf udisks2` | |
+| Debian / Ubuntu | `sudo apt install build-essential libwebkit2gtk-4.1-dev libgtk-3-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev libudev-dev patchelf rpm libfuse2 nodejs npm && npm i -g pnpm` | |
+| Fedora | `sudo dnf install @development-tools webkit2gtk4.1-devel gtk3-devel openssl-devel librsvg2-devel libayatana-appindicator-gtk3-devel patchelf rpm-build nodejs && npm i -g pnpm` | |
+| Windows | | `winget install Rustlang.Rustup OpenJS.NodeJS pnpm.pnpm Microsoft.VisualStudio.2022.BuildTools Microsoft.EdgeWebView2Runtime` |
+
+## First run
+
+Your iPod needs RepriseOS with the **Folder Sync** and **Codec** extensions, plus the extension for
+each format you put on it (FLAC, Opus, Vorbis, WavPack, Hi-Res WAV/AIFF). PodSync installs none of
+them: use the [RepriseOS Installer](https://github.com/RepriseOS/installer). The Device screen's
+"RepriseOS extensions" check says which ones your music needs and which are missing. Then connect
+the iPod, open PodSync, pick your music folder and choose what to sync; you always see a preview
+before anything is copied.
+
 ## Releases and versions
 
 Downloads are on the [Releases page](https://github.com/HyperNotZyper/podsync/releases): for every
@@ -110,6 +149,22 @@ Actions → Variables). No secret of your own is needed.
   cover or remove an album. Every tag change is backed up first and can be undone.
 - **Device**: storage and health checks with a fix for each problem, and **Eject safely**.
 
+- **Quality** is shown on every album and song: `FLAC · 16-bit · 44.1 kHz`, `MP3 · 320 kbps`.
+  Albums with different qualities show a range or "Mixed quality".
+- **Songs the iPod cannot play** (FLAC above 96 kHz or with more than two channels) are listed
+  before the sync. You choose **Convert (downsample)**, **Skip these songs** or **Cancel**, and can
+  remember the choice (changeable on the Device screen). Only the copy on the iPod is converted, in
+  pure Rust, with tags and cover kept; each result is decoded again and checked before it counts.
+  Only FLAC, WAV and AIFF can be converted; other formats are skipped. The optional **Save battery**
+  setting also converts songs above 16-bit / 48 kHz. Songs already on the iPod that cannot play get
+  a **Convert** or **Remove from iPod** fix on the Device screen, always after confirmation.
+- **Track order**: when TRACKNUMBER is missing or doubled, PodSync reads it from the file name
+  (`001_`, `01 - `, `1-03`, `CD2 05`) when that is clear. The preview shows "Track number from file
+  name: 001 → 1"; only the iPod copy is tagged. Albums already on the iPod get **Fix track order**
+  (with undo).
+- **Single songs**: tick songs in an album and press **Add N selected songs**. The album then shows
+  "Partly on iPod (3 of 12 songs)"; the rest can be added later, without duplicates.
+
 ### Detected automatically
 
 - **Music folders:** on the first start PodSync looks in the usual places (your system Music folder,
@@ -118,8 +173,8 @@ Actions → Variables). No secret of your own is needed.
   folders are watched: new albums appear as *New* without pressing Refresh.
 - **The iPod:** PodSync notices it being plugged in or removed, mounts it through udisks when it is
   connected but not mounted (Linux), and remembers the one you used by its FireWire GUID or volume id.
-  With several iPods you choose. Model, serial number and the extensions installed on the iPod are
-  shown on the Device screen; songs whose extension is missing are marked.
+  With several iPods you choose. Model and serial number are shown on the Device screen; the
+  "RepriseOS extensions" check lists what your music needs and what is missing; songs whose extension is missing are marked.
 - **When an iPod appears,** PodSync shows "N new albums ready to sync" with a **Sync** button, which
   opens the usual preview. Nothing is written until you press Sync there. On the Device screen you can
   switch on (both off by default) syncing new albums automatically and ejecting afterwards.
