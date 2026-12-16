@@ -23,6 +23,7 @@ pub mod playback;
 pub mod sanitize;
 pub mod settings;
 pub mod sysinfo;
+pub mod subject;
 pub mod sync;
 pub mod tags;
 pub mod trackorder;

@@ -1,6 +1,7 @@
 import { backend, errorText } from "../../lib/backend";
 import { plural } from "../../lib/format";
 import { recordBackup, runTask, scanIpod } from "../../lib/store";
+import { subjectLabel, subjectOf } from "../../lib/subject";
 import { outcomeText } from "../../lib/tagActions";
 import type { Album, TagOutcome } from "../../lib/types";
 import { ConfirmSheet } from "../ui/ConfirmSheet";
@@ -23,6 +24,12 @@ export function FixOrderSheet({
     const track = album.tracks.find((t) => t.path === n.path);
     return track?.track !== n.track || (n.disc !== null && track?.disc !== n.disc);
   });
+  const subject =
+    subjectLabel(
+      album.tracks
+        .filter((t) => changes.some((n) => n.path === t.path))
+        .map((t) => subjectOf(t, album.title)),
+    ) || album.title;
   return (
     <ConfirmSheet
       title="Fix track order?"
@@ -30,8 +37,8 @@ export function FixOrderSheet({
       message={
         <div className="space-y-2">
           <p>
-            Write the track numbers of {plural(changes.length, "song")} of “{album.title}” from
-            their file names. The old tags are backed up first and you can undo this.
+            Write the track numbers of {plural(changes.length, "song")} of “{subject}” from their
+            file names. The old tags are backed up first and you can undo this.
           </p>
           <ul className="max-h-44 overflow-auto rounded-md border border-line px-3 py-2 font-mono text-[11.5px] leading-5">
             {changes.map((n) => (

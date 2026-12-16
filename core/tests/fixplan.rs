@@ -161,6 +161,33 @@ fn removing_the_songs_deletes_only_those_files_inside_music() {
     assert!(ipod.join("Music/Dookie/09 Fine.flac").exists());
 }
 
+/// A fix that touches one song of an album is about that song, not the album.
+#[test]
+fn a_fix_on_one_song_names_the_song_and_on_several_the_album() {
+    let dir = tempfile::tempdir().unwrap();
+    let ipod = fake_ipod(dir.path());
+    let files = dookie(&ipod);
+    std::fs::remove_file(&files[1]).unwrap();
+    cd_flac(&ipod.join("Music/Dookie/09 Fine.flac"), Tags { title: "Fine", artist: "Green Day", album: Some("Dookie"), album_artist: Some("Green Day"), track: 9, ..Default::default() });
+    let lib = scan(&ipod);
+    let plan = plan_of(&ipod, &lib, 0);
+    let (report, log) = apply(&ipod, &lib, &plan, &[choose("unplayable", "convert")], &dir.path().join("backups"));
+    assert_eq!(report.subject, "Song 1", "{report:?}");
+    assert!(log.iter().all(|l| !l.contains("\"Dookie\"")), "{log:?}");
+    assert!(log.iter().any(|l| l.contains("\"Song 1\"")), "{log:?}");
+
+    // Several songs of the album: the album.
+    let dir2 = tempfile::tempdir().unwrap();
+    let ipod2 = fake_ipod(dir2.path());
+    soundtrack(&ipod2);
+    let lib2 = scan(&ipod2);
+    let plan2 = plan_of(&ipod2, &lib2, 0);
+    let (report2, _) = apply(&ipod2, &lib2, &plan2, &[choose("track-numbers", "from-names")], &dir2.path().join("backups"));
+    assert_eq!(report2.subject, "Drunken Goddess Reflux SOUNDTRACK");
+    let desc = report2.backup.unwrap().description;
+    assert!(desc.contains("Drunken Goddess Reflux SOUNDTRACK"), "{desc}");
+}
+
 #[test]
 fn a_missing_extension_is_explained_without_a_fix_button() {
     let dir = tempfile::tempdir().unwrap();

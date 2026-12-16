@@ -7,6 +7,7 @@
 
 use crate::library::{Album, IssueKind};
 use crate::plan::{default_cover, CoverSource};
+use crate::subject::{subject_label, Subject};
 use crate::sync::{Phase, SyncProgress};
 use crate::tags::{self, TagBackup, TagEdit};
 use crate::trackorder::Order;
@@ -35,6 +36,9 @@ pub struct PathEdit {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct FixOption {
+    /// The songs it changes; empty when it works on the album folder (a cover).
+    #[serde(default)]
+    pub files: Vec<PathBuf>,
     pub id: String,
     pub label: String,
     /// Exactly what changes, one line each.
@@ -98,12 +102,31 @@ pub struct FixReport {
     pub converted: usize,
     pub removed: usize,
     pub covers: usize,
+    /// What the fixes were about: the song title for one song, otherwise the album.
+    #[serde(default)]
+    pub subject: String,
     pub backup: Option<TagBackup>,
     pub cancelled: bool,
     /// What was done and what was not, for the summary.
     pub done: Vec<String>,
     pub not_done: Vec<String>,
     pub errors: Vec<String>,
+}
+
+/// What the chosen fixes are about: the one song they touch, the album otherwise.
+pub fn subject_of_choices(album: &Album, chosen: &[&FixOption]) -> String {
+    subject_of_paths(album, chosen.iter().flat_map(|o| o.files.iter()))
+}
+
+/// What an action on these songs of an album is about; the album itself when it names no song.
+pub fn subject_of_paths<'a>(album: &Album, paths: impl Iterator<Item = &'a PathBuf>) -> String {
+    let files: BTreeSet<&PathBuf> = paths.collect();
+    let items: Vec<Subject> = album.tracks.iter().filter(|t| files.contains(&t.path)).map(|t| Subject::of(t, &album.title)).collect();
+    if items.is_empty() {
+        album.title.clone()
+    } else {
+        subject_label(&items)
+    }
 }
 
 fn name_of(path: &Path) -> String {
@@ -179,7 +202,7 @@ pub fn plan_fixes(album: &Album, side: Side, root: Option<&Path>, installed: Opt
                     title: "Track numbers are missing".into(),
                     consequence: "The iPod may play the songs in the wrong order.".into(),
                     songs: changes.iter().map(|n| n.file_name.clone()).collect(),
-                    options: vec![FixOption {
+                    options: vec![FixOption { files: Vec::new(),
                         id: "from-names".into(),
                         label: "Write the track numbers from the file names".into(),
                         preview: changes.iter().map(|n| format!("{}: {}", n.file_name, n.describe())).collect(),
@@ -211,7 +234,7 @@ pub fn plan_fixes(album: &Album, side: Side, root: Option<&Path>, installed: Opt
             title: format!("Album would be split in {}", if shown == 2 { "two".to_string() } else { shown.to_string() }),
             consequence: "The songs differ in ALBUM, ALBUMARTIST or COMPILATION, so the iPod lists them as separate albums.".into(),
             songs: edits.iter().map(|e| name_of(&e.path)).collect(),
-            options: vec![FixOption {
+            options: vec![FixOption { files: Vec::new(),
                 id: "merge".into(),
                 label: "Merge into one album".into(),
                 preview,
@@ -247,7 +270,7 @@ pub fn plan_fixes(album: &Album, side: Side, root: Option<&Path>, installed: Opt
             }
             let mut options = Vec::new();
             if !convert.is_empty() {
-                options.push(FixOption {
+                options.push(FixOption { files: Vec::new(),
                     id: "convert".into(),
                     label: "Convert (downsample)".into(),
                     preview: convert,
@@ -255,7 +278,7 @@ pub fn plan_fixes(album: &Album, side: Side, root: Option<&Path>, installed: Opt
                     edits: Vec::new(),
                 });
             }
-            options.push(FixOption { id: "remove".into(), label: "Remove from iPod".into(), preview: remove, safe: false, edits: Vec::new() });
+            options.push(FixOption { files: Vec::new(), id: "remove".into(), label: "Remove from iPod".into(), preview: remove, safe: false, edits: Vec::new() });
             problems.push(Problem {
                 id: "unplayable".into(),
                 title: format!("{} cannot be played", plural(broken.len(), "song", "songs")),
@@ -289,7 +312,7 @@ pub fn plan_fixes(album: &Album, side: Side, root: Option<&Path>, installed: Opt
                 title: "cover.jpg may show broken".into(),
                 consequence: "The iPod can show a progressive or very large cover as a broken picture.".into(),
                 songs: Vec::new(),
-                options: vec![FixOption {
+                options: vec![FixOption { files: Vec::new(),
                     id: "convert-cover".into(),
                     label: "Make a safe cover.jpg".into(),
                     preview: vec![format!(
@@ -325,7 +348,7 @@ pub fn plan_fixes(album: &Album, side: Side, root: Option<&Path>, installed: Opt
             consequence: if from_music { "The copy on the iPod has no cover.jpg, so the album shows without a cover. Your music folder has one.".into() } else { "The album shows without a cover on the iPod.".into() },
             songs: Vec::new(),
             options: if can {
-                vec![FixOption {
+                vec![FixOption { files: Vec::new(),
                     id: "cover".into(),
                     label: "Write cover.jpg".into(),
                     preview: vec![format!(
@@ -402,6 +425,19 @@ pub fn plan_fixes(album: &Album, side: Side, root: Option<&Path>, installed: Opt
         }
     }
 
+    // Which songs each fix touches, for what dialogs and logs call the action.
+    let broken_paths: Vec<PathBuf> = tracks.iter().filter(|t| crate::media::track_problems(t).iter().any(|p| p.skips())).map(|t| t.path.clone()).collect();
+    for option in problems.iter_mut().flat_map(|p| p.options.iter_mut()) {
+        option.files = match option.id.as_str() {
+            "convert" => tracks
+                .iter()
+                .filter(|t| broken_paths.contains(&t.path) && crate::convert::spec_for(t, crate::convert::Mode::Unplayable).is_some())
+                .map(|t| t.path.clone())
+                .collect(),
+            "remove" => broken_paths.clone(),
+            _ => option.edits.iter().map(|e| e.path.clone()).collect(),
+        };
+    }
     FixPlan { album_id: album.id.clone(), title: album.title.clone(), side, problems, source_cover: source_cover.map(Path::to_path_buf) }
 }
 
@@ -422,6 +458,15 @@ fn merge_edit(into: &mut TagEdit, from: &TagEdit) {
     take!(track);
     take!(disc);
     take!(compilation);
+}
+
+/// The subject of the fixes the user chose, before they run (for the progress dialog and log).
+pub fn subject_for_choices(album: &Album, plan: &FixPlan, choices: &[Choice]) -> String {
+    let options: Vec<&FixOption> = choices
+        .iter()
+        .filter_map(|c| plan.problems.iter().find(|p| p.id == c.problem)?.options.iter().find(|o| o.id == c.option))
+        .collect();
+    subject_of_choices(album, &options)
 }
 
 /// Carries out the chosen fixes for an album on the iPod. The choices come from the dialog, which
@@ -477,13 +522,15 @@ pub fn apply_fixes(
         }
         let _ = problem;
     }
+    let subject = subject_of_choices(album, &chosen.iter().map(|(_, o)| *o).collect::<Vec<_>>());
+    report.subject = subject.clone();
     // A song that is going to be removed needs no tag change; one that is converted keeps its tags.
     tag_edits.retain(|p, _| !remove.contains(p));
     let mut failed: BTreeSet<&str> = BTreeSet::new();
 
     if !tag_edits.is_empty() {
         let edits: Vec<_> = tag_edits.into_iter().collect();
-        let desc = format!("Fix \"{}\"", album.title);
+        let desc = format!("Fix \"{subject}\"");
         match tags::apply_with_backup_run(&edits, backups, &desc, &|_| true, cancel, log, progress) {
             Ok(out) => {
                 report.files_changed += out.done;
@@ -552,7 +599,7 @@ pub fn apply_fixes(
         report.removed = removed;
         report.errors.extend(errors);
         if removed > 0 {
-            log(format!("Removed {} from the iPod (\"{}\").", plural(removed, "song", "songs"), album.title));
+            log(format!("Removed {} from the iPod (\"{subject}\").", plural(removed, "song", "songs")));
             report.done.push(format!("Removed {} from the iPod", plural(removed, "song", "songs")));
         }
     }
@@ -598,7 +645,7 @@ pub fn apply_fixes(
     log(format!(
         "Fixed {} of \"{}\": {} changed.{}",
         plural(report.problems_fixed, "problem", "problems"),
-        album.title,
+        subject,
         plural(report.files_changed, "file", "files"),
         if report.cancelled { " Stopped early." } else { "" }
     ));

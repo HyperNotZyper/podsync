@@ -178,9 +178,10 @@ pub async fn fix_track_order(
             return Err("The file names give no track numbers to write.".into());
         }
         let edits: Vec<_> = changes.iter().map(|n| (n.path.clone(), n.edit())).collect();
-        let description = format!("Track numbers of \"{}\" from the file names", album.title);
+        let subject = podsync_core::fixplan::subject_of_paths(album, changes.iter().map(|n| &n.path));
+        let description = format!("Track numbers of \"{subject}\" from the file names");
         let outcome = super::tags::run_tags(&app, &edits, &description, Some(&lib.root), &on_progress)?;
-        log(&app, format!("Wrote track numbers from the file names for {} of {} songs of \"{}\".{}", outcome.done, outcome.total, album.title, super::tags::backup_note(&outcome)));
+        log(&app, format!("Wrote track numbers from the file names for {} of {} songs of \"{}\".{}", outcome.done, outcome.total, subject, super::tags::backup_note(&outcome)));
         Ok(outcome)
     })
     .await
@@ -234,7 +235,7 @@ pub async fn apply_album_fixes(
         let source_cover = music_folder_cover(lock(&state.source)?.as_ref(), album);
         let plan = podsync_core::fixplan::plan_fixes(album, podsync_core::fixplan::Side::Ipod, Some(&lib.root), installed.as_ref(), source_cover.as_deref());
         state.cancel.store(false, std::sync::atomic::Ordering::Relaxed);
-        log(&app, format!("Fixing \"{}\": {} chosen.", album.title, choices.len()));
+        log(&app, format!("Fixing \"{}\": {} chosen.", podsync_core::fixplan::subject_for_choices(album, &plan, &choices), choices.len()));
         let report = podsync_core::fixplan::apply_fixes(&lib.root, album, &plan, &choices, &state.paths.tag_backups_dir(), &state.cancel, &mut |l| log(&app, l), &mut |p| {
             let _ = on_progress.send(p);
         })?;

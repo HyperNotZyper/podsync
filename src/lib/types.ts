@@ -305,6 +305,8 @@ export interface TagOutcome {
 }
 
 export interface FixOption {
+  /** The songs it changes; empty for a fix on the album folder. */
+  files?: string[];
   id: string;
   label: string;
   /** Exactly what changes, one line each. */
@@ -331,6 +333,8 @@ export interface FixPlan {
 }
 
 export interface FixReport {
+  /** What the fixes were about: a song title for one song, otherwise the album. */
+  subject?: string;
   problemsFixed: number;
   filesChanged: number;
   converted: number;

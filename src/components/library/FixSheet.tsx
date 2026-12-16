@@ -2,6 +2,7 @@ import React from "react";
 import { backend, errorText } from "../../lib/backend";
 import { plural } from "../../lib/format";
 import { addPendingEdits, recordBackup, runTask, scanIpod } from "../../lib/store";
+import { subjectLabel, subjectOf } from "../../lib/subject";
 import { undoLastChange } from "../../lib/tagActions";
 import type { Album, FixOption, FixPlan, FixProblem, FixReport } from "../../lib/types";
 import { Button } from "../ui/Button";
@@ -60,6 +61,15 @@ export function FixSheet({ album, side, onClose, onDone }: FixSheetProps) {
       return option ? [{ problem: p, option }] : [];
     });
 
+  /** What the chosen fixes are about: the song when they touch one, the album otherwise. */
+  const subject = (list: { option: FixOption }[]) => {
+    const files = new Set(list.flatMap(({ option }) => option.files ?? []));
+    const items = album.tracks
+      .filter((t) => files.has(t.path))
+      .map((t) => subjectOf(t, album.title));
+    return subjectLabel(items) || album.title;
+  };
+
   async function run(plan: FixPlan) {
     const list = chosen(plan);
     if (side === "source") {
@@ -89,7 +99,7 @@ export function FixSheet({ album, side, onClose, onDone }: FixSheetProps) {
       return;
     }
     try {
-      const report = await runTask(`Fixing “${album.title}”`, (channel) =>
+      const report = await runTask(`Fixing “${subject(list)}”`, (channel) =>
         backend().invoke<FixReport>("apply_album_fixes", {
           albumId: album.id,
           choices: list.map(({ problem, option }) => ({ problem: problem.id, option: option.id })),
@@ -192,7 +202,10 @@ export function FixSheet({ album, side, onClose, onDone }: FixSheetProps) {
 }
 
 export function summaryLine(report: FixReport): string {
-  const head = report.cancelled ? "Stopped" : `Fixed ${plural(report.problemsFixed, "problem")}`;
+  const of = report.subject ? ` of “${report.subject}”` : "";
+  const head = report.cancelled
+    ? "Stopped"
+    : `Fixed ${plural(report.problemsFixed, "problem")}${of}`;
   return `${head}, changed ${plural(report.filesChanged, "file")}${report.removed ? `, removed ${plural(report.removed, "song")}` : ""}.`;
 }
 
