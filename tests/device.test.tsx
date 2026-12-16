@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { demoDevice } from "../src/dev/fixtures";
 import { renderApp } from "./render";
@@ -30,6 +30,8 @@ describe("Device", () => {
 
     await user.click(within(sheet).getByRole("button", { name: "Cancel" }));
     expect(mock.calls.some((c) => c.command === "run_fix")).toBe(false);
+    // Wait for the first sheet to finish leaving, or the next lookup can find it again.
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
     await user.click(await fixButton());
     const again = await screen.findByRole("dialog");
