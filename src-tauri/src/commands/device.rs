@@ -98,7 +98,7 @@ pub async fn run_fix(app: AppHandle, root: PathBuf, action: String) -> Result<St
                 if edits.is_empty() {
                     ("No track numbers to fix.".to_string(), Vec::new())
                 } else {
-                    let backup = podsync_core::tags::apply_with_backup(&edits, &state.paths.tag_backups_dir(), "Track numbers from file names")?;
+                    let backup = podsync_core::tags::apply_with_backup(&edits, &state.paths.tag_backups_dir(), "Track numbers from file names")?; // on the iPod
                     let mut cache = lock(&state.cache)?;
                     for (p, _) in &edits {
                         cache.forget(p);
@@ -145,20 +145,24 @@ pub async fn convert_unplayable(app: AppHandle, root: PathBuf, on_progress: taur
         let items = fixes::plan_convert_on_ipod(&root, &lib, mode);
         state.cancel.store(false, std::sync::atomic::Ordering::Relaxed);
         log(&app, format!("Converting {} songs on the iPod…", items.len()));
+        let mut tracker = podsync_core::progress::Tracker::new();
         let (done, errors, cancelled) = fixes::convert_on_ipod(
             &items,
             &state.cancel,
             &mut |line| log(&app, line),
             &mut |n, count, fraction| {
+                // Every song counts the same here: the speed is songs per second.
+                let done = ((n - 1) as f64 + fraction as f64) * 1000.0;
                 let _ = on_progress.send(SyncProgress {
                     phase: Phase::Convert,
                     file: String::new(),
                     index: n - 1,
                     count,
-                    bytes_done: (fraction * 1000.0) as u64,
-                    bytes_total: 1000,
+                    bytes_done: done as u64,
+                    bytes_total: count as u64 * 1000,
                     convert_index: n,
                     convert_count: count,
+                    eta_secs: tracker.tick(done as u64, count as u64 * 1000, n - 1),
                 });
             },
         );

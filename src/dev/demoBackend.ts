@@ -6,7 +6,7 @@ import type {
   SyncPlan,
   SyncProgress,
   SyncReport,
-  TagBackup,
+  TagOutcome,
 } from "../lib/types";
 import { VERSION } from "../lib/version";
 import { demoChecks, demoDevice, ipodLibrary, sourceLibrary } from "./fixtures";
@@ -171,12 +171,19 @@ export function createMockBackend(options: MockOptions = {}): Mock {
       return report;
     },
     cancel_sync: () => undefined,
-    edit_tags: (a): TagBackup => ({
-      id: "backup-1",
-      created: "2026-12-16T12:00:00Z",
-      description: String(a.description),
-      entries: (a.paths as string[]).map((path) => ({ path, changes: [] })),
-      undone: false,
+    edit_tags: (a): TagOutcome => ({
+      backup: {
+        id: "backup-1",
+        created: "2026-12-16T12:00:00Z",
+        description: String(a.description),
+        entries: (a.paths as string[]).map((path) => ({ path, changes: [] })),
+        undone: false,
+      },
+      done: (a.paths as string[]).length,
+      total: (a.paths as string[]).length,
+      cancelled: false,
+      inPlace: (a.paths as string[]).length,
+      rewritten: 0,
     }),
     list_tag_backups: () => [],
     undo_tags: (a) => ({

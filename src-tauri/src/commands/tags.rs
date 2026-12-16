@@ -2,26 +2,72 @@
 
 use crate::state::{blocking, lock, log, AppState};
 use podsync_core::library::match_tracks;
-use podsync_core::tags::{self, TagBackup, TagEdit};
+use podsync_core::tags::{self, TagBackup, TagEdit, TagOutcome};
+use podsync_core::sync::SyncProgress;
 use std::path::PathBuf;
+use std::sync::atomic::Ordering;
+use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager};
 
-/// Writes one edit to every file, after saving their tags to a backup.
+/// Writes one edit to every file, after saving their tags to a backup. Files on the iPod are
+/// written in place where possible. Progress goes to `on_progress`; `cancel_sync` stops it after
+/// the current file, which is then put back.
 #[tauri::command]
-pub async fn edit_tags(app: AppHandle, paths: Vec<PathBuf>, edit: TagEdit, description: String) -> Result<TagBackup, String> {
+pub async fn edit_tags(
+    app: AppHandle,
+    paths: Vec<PathBuf>,
+    edit: TagEdit,
+    description: String,
+    on_progress: Channel<SyncProgress>,
+) -> Result<TagOutcome, String> {
     blocking(move || {
         let state = app.state::<AppState>();
         let _writing = state.writing.try_lock().map_err(|_| "Another task is still running.")?;
+        let root = lock(&state.ipod)?.as_ref().map(|l| l.root.clone());
         let edits: Vec<_> = paths.iter().map(|p| (p.clone(), edit.clone())).collect();
-        let backup = tags::apply_with_backup(&edits, &state.paths.tag_backups_dir(), &description)?;
-        let mut cache = lock(&state.cache)?;
-        for p in &paths {
-            cache.forget(p);
-        }
-        log(&app, format!("{description}: changed {} files ({}). Backup {}.", paths.len(), edit.describe().join(", "), backup.id));
-        Ok(backup)
+        let outcome = run_tags(&app, &edits, &description, root.as_deref(), &on_progress)?;
+        log(&app, format!("{description}: changed {} of {} files ({}).{}", outcome.done, outcome.total, edit.describe().join(", "), backup_note(&outcome)));
+        Ok(outcome)
     })
     .await
+}
+
+pub fn backup_note(outcome: &TagOutcome) -> String {
+    let mut note = outcome.backup.as_ref().map(|b| format!(" Backup {}.", b.id)).unwrap_or_default();
+    if outcome.cancelled {
+        note.push_str(" Stopped by you.");
+    }
+    note
+}
+
+/// Runs tag edits with the shared cancel flag, forgetting the cached tags of what was touched.
+pub fn run_tags(
+    app: &AppHandle,
+    edits: &[(PathBuf, TagEdit)],
+    description: &str,
+    ipod_root: Option<&std::path::Path>,
+    on_progress: &Channel<SyncProgress>,
+) -> Result<TagOutcome, String> {
+    let state = app.state::<AppState>();
+    state.cancel.store(false, Ordering::Relaxed);
+    let on_ipod = |p: &std::path::Path| ipod_root.is_some_and(|r| p.starts_with(r));
+    let outcome = tags::apply_with_backup_run(
+        edits,
+        &state.paths.tag_backups_dir(),
+        description,
+        &on_ipod,
+        &state.cancel,
+        &mut |line| log(app, line),
+        &mut |p| {
+            let _ = on_progress.send(p);
+        },
+    );
+    // Whatever happened, what is cached about these files may be out of date.
+    let mut cache = lock(&state.cache)?;
+    for (p, _) in edits {
+        cache.forget(p);
+    }
+    outcome
 }
 
 #[tauri::command]

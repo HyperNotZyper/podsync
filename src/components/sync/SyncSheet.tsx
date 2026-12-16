@@ -16,8 +16,8 @@ import type { SyncPlan, SyncProgress, SyncReport, UnplayableChoice } from "../..
 import { EjectPanel } from "../device/EjectPanel";
 import { Button } from "../ui/Button";
 import { CheckStatusIndicator } from "../ui/CheckList";
-import { ProgressBar } from "../ui/ProgressBar";
 import { Sheet } from "../ui/Sheet";
+import { TaskProgress } from "../ui/TaskProgress";
 import { SyncPlanView } from "./SyncPlanView";
 import { UnplayableSheet } from "./UnplayableSheet";
 
@@ -28,15 +28,6 @@ type Stage =
   | { kind: "running"; plan: SyncPlan; progress: SyncProgress | null; cancelling: boolean }
   | { kind: "done"; report: SyncReport }
   | { kind: "error"; message: string };
-
-const phases: Record<SyncProgress["phase"], string> = {
-  copy: "Copying",
-  convert: "Converting",
-  verify: "Checking",
-  cover: "Writing cover",
-  tags: "Changing tags",
-  done: "Finishing",
-};
 
 /**
  * Preview → progress → summary. Nothing is written before "Sync", except when `auto` is set: the
@@ -159,42 +150,18 @@ export function SyncSheet({
             <Preview plan={stage.plan} onCancel={close} onSync={() => void run(stage.plan)} />
           )}
           {stage.kind === "running" && (
-            <div className="py-2">
+            <div>
               <h2 className="text-center text-[19px] font-medium">Syncing</h2>
-              <p className="mt-1 text-center text-[13px] text-body">
-                {progressText(stage.progress)}
-              </p>
-              <div className="mt-5">
-                <ProgressBar
-                  label="Sync progress"
-                  complete={false}
-                  value={
-                    stage.progress?.bytesTotal
-                      ? (stage.progress.bytesDone / stage.progress.bytesTotal) * 100
-                      : 0
-                  }
-                />
-              </div>
-              <p className="mt-2 truncate font-mono text-[11.5px] text-body">
-                {stage.progress?.file ?? ""}
-              </p>
-              <p className="text-[12px] text-body">
-                {stage.progress
-                  ? `${formatBytes(stage.progress.bytesDone)} of ${formatBytes(stage.progress.bytesTotal)}`
-                  : ""}
-              </p>
-              <div className="mt-5 flex justify-center">
-                <Button.Root
-                  size="compact"
-                  disabled={stage.cancelling}
-                  onClick={() => {
-                    setStage({ ...stage, cancelling: true });
-                    void backend().invoke("cancel_sync");
-                  }}
-                >
-                  {stage.cancelling ? "Cancelling…" : "Cancel"}
-                </Button.Root>
-              </div>
+              <TaskProgress
+                name="Sync progress"
+                progress={stage.progress}
+                bytes
+                cancelling={stage.cancelling}
+                onCancel={() => {
+                  setStage({ ...stage, cancelling: true });
+                  void backend().invoke("cancel_sync");
+                }}
+              />
             </div>
           )}
           {stage.kind === "done" && <Summary report={stage.report} onDone={close} />}
@@ -202,15 +169,6 @@ export function SyncSheet({
       )}
     </Sheet>
   );
-}
-
-function progressText(progress: SyncProgress | null): string {
-  if (!progress) return "Starting…";
-  if (progress.phase === "convert") {
-    return `Converting ${progress.convertIndex ?? 1} of ${progress.convertCount ?? 1}`;
-  }
-  const counted = progress.phase === "copy" || progress.phase === "verify";
-  return `${phases[progress.phase]} ${counted ? `${progress.index + 1} of ${progress.count}` : ""}`;
 }
 
 function Preview({

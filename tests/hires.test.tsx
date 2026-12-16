@@ -195,11 +195,18 @@ describe("Fix track order", () => {
       handlers: {
         scan_ipod: () => ({ ...ipodLibrary(), albums: [loose], trackCount: 2 }),
         fix_track_order: () => ({
-          id: "b1",
-          created: "2026-12-16T12:00:00Z",
-          description: "Track order",
-          entries: tracks.map((t) => ({ path: t.path, changes: [] })),
-          undone: false,
+          backup: {
+            id: "b1",
+            created: "2026-12-16T12:00:00Z",
+            description: "Track order",
+            entries: tracks.map((t) => ({ path: t.path, changes: [] })),
+            undone: false,
+          },
+          done: 2,
+          total: 2,
+          cancelled: false,
+          inPlace: 2,
+          rewritten: 0,
         }),
       },
     });
@@ -210,9 +217,9 @@ describe("Fix track order", () => {
     expect(mock.calls.some((c) => c.command === "fix_track_order")).toBe(false);
     await user.click(within(sheet).getByRole("button", { name: "Fix track order" }));
     await waitFor(() =>
-      expect(mock.calls.find((c) => c.command === "fix_track_order")?.args).toEqual({
-        albumId: "ipod-loose",
-      }),
+      expect(mock.calls.find((c) => c.command === "fix_track_order")?.args.albumId).toBe(
+        "ipod-loose",
+      ),
     );
   });
 });

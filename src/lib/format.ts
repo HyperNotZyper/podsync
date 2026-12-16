@@ -1,4 +1,4 @@
-import type { Album, TrackInfo } from "./types";
+import type { Album, SyncProgress, TrackInfo } from "./types";
 
 /** "1.2 GB" in decimal units, like file managers on Linux. */
 export function formatBytes(bytes: number): string {
@@ -101,4 +101,36 @@ export function fileName(path: string): string {
 /** Shortens /home/<user>/… to ~/… for display. */
 export function shortPath(path: string): string {
   return path.replace(/^\/home\/[^/]+/, "~");
+}
+
+/** The time left, rounded so the number does not jump about: "about 20 s left", "about 2 min left". */
+export function etaText(secs: number | null | undefined): string {
+  if (secs === null || secs === undefined) return "Estimating…";
+  if (secs < 3) return "almost done";
+  if (secs < 60) return `about ${Math.max(5, Math.round(secs / 5) * 5)} s left`;
+  const minutes = Math.ceil(secs / 60);
+  if (minutes < 60) return `about ${minutes} min left`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return `about ${hours} h${rest ? ` ${rest} min` : ""} left`;
+}
+
+/** The counter of a long job: "Saving 5 of 22 songs…", "Converting 3 of 10…". */
+export function progressLabel(p: SyncProgress | null | undefined): string {
+  if (!p) return "Starting…";
+  const at = (n: number, of: number) => `${Math.min(Math.max(n, 1), Math.max(of, 1))} of ${of}`;
+  switch (p.phase) {
+    case "convert":
+      return `Converting ${at(p.convertIndex ?? p.index + 1, p.convertCount ?? p.count)}…`;
+    case "tags":
+      return `Saving ${at(p.index + 1, p.count)} ${p.count === 1 ? "song" : "songs"}…`;
+    case "copy":
+      return `Copying ${at(p.index + 1, p.count)}…`;
+    case "verify":
+      return `Checking ${at(p.index + 1, p.count)}…`;
+    case "cover":
+      return "Writing cover…";
+    default:
+      return "Finishing…";
+  }
 }

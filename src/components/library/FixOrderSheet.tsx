@@ -1,7 +1,8 @@
 import { backend, errorText } from "../../lib/backend";
 import { plural } from "../../lib/format";
-import { recordBackup, scanIpod } from "../../lib/store";
-import type { Album, TagBackup } from "../../lib/types";
+import { recordBackup, runTask, scanIpod } from "../../lib/store";
+import { outcomeText } from "../../lib/tagActions";
+import type { Album, TagOutcome } from "../../lib/types";
 import { ConfirmSheet } from "../ui/ConfirmSheet";
 
 /**
@@ -44,12 +45,17 @@ export function FixOrderSheet({
       }
       onConfirm={async () => {
         try {
-          const backup = await backend().invoke<TagBackup>("fix_track_order", {
-            albumId: album.id,
-          });
-          recordBackup(backup);
+          const outcome = await runTask(`Saving ${plural(changes.length, "song")}`, (channel) =>
+            backend().invoke<TagOutcome>("fix_track_order", {
+              albumId: album.id,
+              onProgress: channel,
+            }),
+          );
+          recordBackup(outcome.backup);
           onDone(
-            `Wrote track numbers for ${plural(backup.entries.length, "song")}. You can undo it.`,
+            outcome.cancelled
+              ? `Track order: ${outcomeText(outcome)}. Undo puts the changed songs back.`
+              : `Wrote track numbers for ${plural(outcome.done, "song")}. You can undo it.`,
           );
         } catch (e) {
           onDone(errorText(e));

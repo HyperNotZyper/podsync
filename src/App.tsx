@@ -11,6 +11,7 @@ import { SyncScreen } from "./components/sync/SyncScreen";
 import { SyncSheet } from "./components/sync/SyncSheet";
 import { Sheet } from "./components/ui/Sheet";
 import { SyncLog } from "./components/ui/SyncLog";
+import { TaskSheet } from "./components/ui/TaskSheet";
 import { cn } from "./lib/cn";
 import { appendSessionLog, startSessionLog } from "./lib/sessionLog";
 import { closeSyncRequest, startApp, useApp } from "./lib/store";
@@ -113,6 +114,7 @@ export default function App({ initialScreen = "home", autoStart = true }: AppPro
         </button>
       </footer>
       <Notices />
+      <TaskSheet />
       {folderChoice.open && <MusicFoldersSheet />}
       {choosingDevice && <ChooseIpodSheet />}
       {syncRequest && (

@@ -42,6 +42,9 @@ pub struct SyncProgress {
     pub convert_index: usize,
     #[serde(default)]
     pub convert_count: usize,
+    /// Seconds left, from the speed measured so far; `None` until there is enough to go on.
+    #[serde(default)]
+    pub eta_secs: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -283,8 +286,17 @@ pub fn execute(
     backups: &Path,
     cancel: &AtomicBool,
     log: &mut dyn FnMut(String),
-    progress: &mut dyn FnMut(SyncProgress),
+    emit_out: &mut dyn FnMut(SyncProgress),
 ) -> SyncReport {
+    // Every event carries the time left, worked out from the bytes done and the speed so far.
+    let mut tracker = crate::progress::Tracker::new();
+    let mut progress = |mut p: SyncProgress| {
+        p.eta_secs = match p.phase {
+            Phase::Done => Some(0),
+            _ => tracker.tick(p.bytes_done, p.bytes_total, p.index),
+        };
+        emit_out(p)
+    };
     let mut report = SyncReport::default();
     for album in &plan.albums {
         report.skipped.extend(album.skipped.iter().cloned());
@@ -319,6 +331,7 @@ pub fn execute(
             bytes_total,
             convert_index: convert_done,
             convert_count,
+            eta_secs: None,
         };
         if let Some(spec) = &copy.convert {
             let start = bytes_done;
@@ -433,6 +446,7 @@ pub fn execute(
                 bytes_total,
                 convert_index: convert_done,
                 convert_count,
+                eta_secs: None,
             });
             match write_cover(planned) {
                 Ok(true) => {
@@ -458,6 +472,7 @@ pub fn execute(
             bytes_total,
             convert_index: convert_done,
             convert_count,
+            eta_secs: None,
         });
         match apply_with_backup(&edits, backups, "Tags of the copies on the iPod") {
             Ok(backup) => {
@@ -485,6 +500,7 @@ pub fn execute(
         bytes_total,
         convert_index: convert_done,
         convert_count,
+        eta_secs: None,
     });
     log(format!(
         "Sync {}: {} copied, {} skipped, {} failed, {} checksum problems, {} covers.",

@@ -7,6 +7,7 @@ import { Button } from "../ui/Button";
 import { CheckList, CheckStatusIndicator } from "../ui/CheckList";
 import { ConfirmSheet } from "../ui/ConfirmSheet";
 import { ExternalLink } from "../ui/ExternalLink";
+import { TaskProgress } from "../ui/TaskProgress";
 
 export function DeviceChecks({ onOpenLibraryIssues }: { onOpenLibraryIssues: () => void }) {
   const { device, ipod, ipodScan } = useApp();
@@ -108,16 +109,11 @@ export function DeviceChecks({ onOpenLibraryIssues }: { onOpenLibraryIssues: () 
                   <CheckList.Label>{check.title}</CheckList.Label>
                   <p className="text-[12.5px] leading-5 text-body">{check.summary}</p>
                   {running === check.id && converting && (
-                    <p role="status" className="text-[12px] text-focus">
-                      Converting {converting.convertIndex ?? 1} of {converting.convertCount ?? 1}…{" "}
-                      <button
-                        type="button"
-                        className="cursor-pointer underline"
-                        onClick={() => void backend().invoke("cancel_sync")}
-                      >
-                        Cancel
-                      </button>
-                    </p>
+                    <TaskProgress
+                      name="Converting songs"
+                      progress={converting}
+                      onCancel={() => void backend().invoke("cancel_sync")}
+                    />
                   )}
                 </div>
                 {check.id === "extensions" && check.status === "warning" && (

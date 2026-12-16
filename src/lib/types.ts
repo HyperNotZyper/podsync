@@ -290,6 +290,57 @@ export interface SyncProgress {
   /** While converting: which file (from 1) and how many. */
   convertIndex?: number;
   convertCount?: number;
+  /** Seconds left from the speed measured so far; absent until there is enough to go on. */
+  etaSecs?: number | null;
+}
+
+/** What a run of tag writes did (Edit tags, Merge, Fix track order). */
+export interface TagOutcome {
+  backup: TagBackup | null;
+  done: number;
+  total: number;
+  cancelled: boolean;
+  inPlace: number;
+  rewritten: number;
+}
+
+export interface FixOption {
+  id: string;
+  label: string;
+  /** Exactly what changes, one line each. */
+  preview: string[];
+  safe: boolean;
+  edits: { path: string; edit: TagEdit }[];
+}
+
+export interface FixProblem {
+  id: string;
+  title: string;
+  consequence: string;
+  songs: string[];
+  options: FixOption[];
+  defaultOption: string | null;
+  note: string | null;
+}
+
+export interface FixPlan {
+  albumId: string;
+  title: string;
+  side: "ipod" | "source";
+  problems: FixProblem[];
+}
+
+export interface FixReport {
+  problemsFixed: number;
+  filesChanged: number;
+  converted: number;
+  removed: number;
+  covers: number;
+  backup: TagBackup | null;
+  cancelled: boolean;
+  done: string[];
+  notDone: string[];
+  errors: string[];
 }
 
 export interface Failure {
