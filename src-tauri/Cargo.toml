@@ -1,0 +1,26 @@
+[package]
+name = "podsync"
+version = "0.1.0"
+license = "GPL-3.0-only"
+description = "Put music on an iPod Classic running RepriseOS with Folder Sync"
+edition = "2021"
+
+[lib]
+name = "podsync_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+podsync-core = { path = "../core" }
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+notify = "8"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.19"

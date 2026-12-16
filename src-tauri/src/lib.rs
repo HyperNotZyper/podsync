@@ -1,0 +1,67 @@
+//! PodSync: the Tauri shell around podsync-core.
+
+mod commands;
+mod linux_window;
+mod state;
+mod watcher;
+
+use commands::{device, library, misc, sync, tags};
+use tauri::Manager;
+
+/// Graphics and theme settings that must be set before GTK starts.
+pub fn configure_platform() {
+    linux_window::configure();
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .manage(state::AppState::new())
+        .manage(misc::CoverCache::default())
+        .setup(|app| {
+            // The window starts hidden so the header bar is in place before it is drawn.
+            if let Some(window) = app.get_webview_window("main") {
+                linux_window::header_bar(&window);
+                window.show()?;
+            }
+            watcher::start_devices(app.handle().clone());
+            watcher::start_sources(app.handle().clone());
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::Focused(focused) = event {
+                window.state::<state::AppState>().focused.store(*focused, std::sync::atomic::Ordering::Relaxed);
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            misc::get_settings,
+            misc::save_settings,
+            misc::log_line,
+            misc::open_log_folder,
+            misc::about,
+            misc::cover_image,
+            device::list_devices,
+            device::device_info,
+            device::device_checks,
+            device::run_fix,
+            device::eject,
+            device::remember_ipod,
+            library::find_music_folders,
+            library::scan_source,
+            library::scan_ipod,
+            library::source_library,
+            library::remove_ipod_album,
+            library::set_ipod_cover,
+            sync::plan_sync,
+            sync::run_sync,
+            sync::cancel_sync,
+            tags::edit_tags,
+            tags::list_tag_backups,
+            tags::undo_tags,
+            tags::match_tracks_on,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running PodSync");
+}

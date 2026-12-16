@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=PodSync
+GenericName=iPod Music Sync
+Comment=Put music on an iPod Classic with RepriseOS Folder Sync
+Exec=podsync
+Icon=podsync
+Terminal=false
+Categories=AudioVideo;Audio;Music;
+Keywords=iPod;sync;music;FLAC;RepriseOS;
+StartupWMClass=podsync

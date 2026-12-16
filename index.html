@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <style>
+      /* Opaque from the first paint, before React and App.css load. */
+      @layer startup {
+        html,
+        body,
+        #root {
+          margin: 0;
+          height: 100%;
+          background: #f6f6f6 linear-gradient(#fbfbfb, #eaeaea);
+        }
+        @media (prefers-color-scheme: dark) {
+          html:not([data-appearance="light"]),
+          html:not([data-appearance="light"]) body,
+          html:not([data-appearance="light"]) #root {
+            background: #191a1d linear-gradient(#232427, #141517);
+          }
+        }
+      }
+    </style>
+    <title>PodSync</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

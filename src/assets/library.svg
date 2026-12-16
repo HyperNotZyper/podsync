@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <title>Library</title>
+  <defs>
+    <linearGradient id="green" x2="0" y2="1">
+      <stop offset="0" stop-color="#7be0a0"/>
+      <stop offset="1" stop-color="#1c9150"/>
+    </linearGradient>
+    <linearGradient id="purple" x2="0" y2="1">
+      <stop offset="0" stop-color="#c491ff"/>
+      <stop offset="1" stop-color="#5b33d1"/>
+    </linearGradient>
+    <linearGradient id="sunset" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffcf6b"/>
+      <stop offset="0.6" stop-color="#ff7b3d"/>
+      <stop offset="1" stop-color="#d9342b"/>
+    </linearGradient>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop offset="0" stop-color="#fffbe8"/>
+      <stop offset="1" stop-color="#ffe08a"/>
+    </linearGradient>
+    <linearGradient id="gloss" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".45"/>
+      <stop offset="0.5" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="64" cy="114" rx="44" ry="4" fill="#000" opacity=".22"/>
+  <g transform="rotate(-12 46 56)">
+    <rect x="12" y="22" width="68" height="68" rx="6" fill="url(#green)" stroke="#167541" stroke-width="1.5"/>
+    <g fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="3">
+      <circle cx="46" cy="56" r="12"/>
+      <circle cx="46" cy="56" r="22"/>
+    </g>
+    <rect x="12" y="22" width="68" height="68" rx="6" fill="url(#gloss)"/>
+  </g>
+  <g transform="rotate(12 82 56)">
+    <rect x="48" y="22" width="68" height="68" rx="6" fill="url(#purple)" stroke="#4426a8" stroke-width="1.5"/>
+    <g stroke="#fff" stroke-opacity=".5" stroke-width="4" stroke-linecap="round">
+      <path d="M60 44H104"/>
+      <path d="M60 56H96"/>
+      <path d="M60 68H104"/>
+    </g>
+    <rect x="48" y="22" width="68" height="68" rx="6" fill="url(#gloss)"/>
+  </g>
+  <rect x="28" y="38" width="72" height="72" rx="6" fill="url(#sunset)" stroke="#a82a24" stroke-width="1.5"/>
+  <circle cx="64" cy="80" r="17" fill="url(#sun)"/>
+  <path d="M29 84H99V104Q99 109 94 109H34Q29 109 29 104Z" fill="#8f1f3a" opacity=".55"/>
+  <path d="M29 92H99M29 100H99" stroke="#ffb27a" stroke-opacity=".5" stroke-width="2"/>
+  <rect x="28" y="38" width="72" height="72" rx="6" fill="url(#gloss)"/>
+  <path d="M35 40H93" stroke="#fff" stroke-opacity=".7" stroke-linecap="round"/>
+</svg>

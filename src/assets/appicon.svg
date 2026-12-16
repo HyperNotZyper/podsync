@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <title>PodSync</title>
+  <defs>
+    <linearGradient id="tile" x2="0" y2="1">
+      <stop offset="0" stop-color="#6ac9ff"/>
+      <stop offset="0.5" stop-color="#3197fb"/>
+      <stop offset="1" stop-color="#1250c8"/>
+    </linearGradient>
+    <linearGradient id="gloss" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".42"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="vinyl" cx="0.42" cy="0.36" r="0.7">
+      <stop offset="0" stop-color="#4a505b"/>
+      <stop offset="0.55" stop-color="#22262d"/>
+      <stop offset="1" stop-color="#0d0f13"/>
+    </radialGradient>
+    <linearGradient id="label" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffc45c"/>
+      <stop offset="1" stop-color="#ef5a22"/>
+    </linearGradient>
+    <linearGradient id="arrow" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#dfe9f7"/>
+    </linearGradient>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#tile)" stroke="#0f4fb8" stroke-width="8"/>
+  <path d="M68 264Q68 68 264 68H760Q956 68 956 264V430Q512 560 68 430Z" fill="url(#gloss)"/>
+  <circle cx="512" cy="512" r="250" fill="url(#vinyl)" stroke="#07080a" stroke-width="6"/>
+  <g fill="none" stroke="#fff" stroke-opacity=".09" stroke-width="5">
+    <circle cx="512" cy="512" r="215"/>
+    <circle cx="512" cy="512" r="180"/>
+    <circle cx="512" cy="512" r="145"/>
+  </g>
+  <path d="M512 512L362 312A250 250 0 0 1 612 282Z" fill="#fff" opacity=".13"/>
+  <circle cx="512" cy="512" r="88" fill="url(#label)" stroke="#b8441a" stroke-width="5"/>
+  <circle cx="512" cy="512" r="16" fill="#0d0f13"/>
+  <g fill="none" stroke="url(#arrow)" stroke-width="44" stroke-linecap="round">
+    <path d="M232 470A285 285 0 0 1 700 300"/>
+    <path d="M792 554A285 285 0 0 1 324 724"/>
+  </g>
+  <path d="M676 228L770 316L640 350Z" fill="#fff" stroke="#fff" stroke-width="16" stroke-linejoin="round"/>
+  <path d="M348 796L254 708L384 674Z" fill="#e6eef9" stroke="#e6eef9" stroke-width="16" stroke-linejoin="round"/>
+</svg>

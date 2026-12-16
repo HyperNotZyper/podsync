@@ -1,0 +1,65 @@
+# Maintainer: PodSync contributors
+#
+# Builds PodSync from source with pnpm and cargo.
+#
+#   Local, from a checkout:   cd packaging/arch && makepkg -si      (remove: sudo pacman -R podsync)
+#   AUR ("podsync"):          publish this file next to nothing else; it then downloads the tagged
+#                             source. Run `updpkgsums` first (the tag must exist).
+#
+# Inside a checkout (this file in packaging/arch/ of a tree with src-tauri/) the checkout itself is
+# the source. Anywhere else the tag archive of $url is downloaded.
+pkgname=podsync
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Put music on an iPod Classic running RepriseOS with Folder Sync'
+arch=('x86_64' 'aarch64')
+url='https://github.com/HyperNotZyper/podsync'
+license=('GPL-3.0-only')
+depends=('webkit2gtk-4.1' 'gtk3')
+makedepends=('cargo' 'nodejs' 'pnpm')
+optdepends=('udisks2: mount and safely eject the iPod')
+options=('!lto')
+
+_checkout="$(cd "$startdir/../.." 2>/dev/null && pwd)"
+if [[ -f "$_checkout/src-tauri/tauri.conf.json" && -f "$_checkout/Cargo.toml" ]]; then
+  _local=1
+  source=()
+  sha256sums=()
+else
+  _local=0
+  source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+  sha256sums=('SKIP') # run updpkgsums before uploading to the AUR
+fi
+
+prepare() {
+  if [[ $_local == 1 ]]; then
+    rm -rf "$srcdir/$pkgname-$pkgver"
+    mkdir -p "$srcdir/$pkgname-$pkgver"
+    tar -C "$_checkout" --exclude=./target --exclude=./node_modules --exclude=./dist \
+      --exclude=./.git --exclude=./packaging/arch/src --exclude=./packaging/arch/pkg \
+      --exclude='./packaging/arch/*.pkg.tar.*' -cf - . | tar -C "$srcdir/$pkgname-$pkgver" -xf -
+  fi
+  cd "$srcdir/$pkgname-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+  pnpm install --frozen-lockfile --store-dir "$srcdir/.pnpm-store"
+}
+
+build() {
+  cd "$srcdir/$pkgname-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR="$srcdir/target"
+  export CI=true
+  pnpm tauri build --no-bundle -- --locked
+}
+
+package() {
+  cd "$srcdir/$pkgname-$pkgver"
+  install -Dm755 "$srcdir/target/release/podsync" "$pkgdir/usr/bin/podsync"
+  install -Dm644 packaging/podsync.desktop "$pkgdir/usr/share/applications/podsync.desktop"
+  install -Dm644 src-tauri/icons/32x32.png "$pkgdir/usr/share/icons/hicolor/32x32/apps/podsync.png"
+  install -Dm644 src-tauri/icons/64x64.png "$pkgdir/usr/share/icons/hicolor/64x64/apps/podsync.png"
+  install -Dm644 src-tauri/icons/128x128.png "$pkgdir/usr/share/icons/hicolor/128x128/apps/podsync.png"
+  install -Dm644 src-tauri/icons/128x128@2x.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/podsync.png"
+  install -Dm644 COPYING "$pkgdir/usr/share/licenses/$pkgname/COPYING"
+}

@@ -1,0 +1,31 @@
+//! PodSync core: everything that touches music files and the iPod, without
+//! any GUI dependency, so a command-line front end can reuse it.
+//!
+//! The iPod side follows RepriseOS Folder Sync: PodSync only writes into
+//! `/Music` on the iPod and never into `iPod_Control/iTunes`.
+
+pub mod artwork;
+pub mod cache;
+pub mod checks;
+pub mod cover;
+pub mod device;
+pub mod discover;
+pub mod fixes;
+pub mod library;
+pub mod log;
+pub mod media;
+pub mod paths;
+pub mod plan;
+pub mod playback;
+pub mod sanitize;
+pub mod settings;
+pub mod sysinfo;
+pub mod sync;
+pub mod tags;
+
+/// Errors are plain sentences: they end up in the GUI and in the sync log.
+pub type Result<T> = std::result::Result<T, String>;
+
+pub(crate) fn io_err(context: impl std::fmt::Display, error: std::io::Error) -> String {
+    format!("{context}: {error}")
+}
