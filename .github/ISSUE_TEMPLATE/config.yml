@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: RepriseOS Installer and extensions
+    url: https://github.com/RepriseOS/installer
+    about: Problems with RepriseOS itself or its extensions belong to the RepriseOS project.

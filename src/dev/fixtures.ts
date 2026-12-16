@@ -48,7 +48,7 @@ export function album(
   };
 }
 
-const src = "/home/demo/Muziek/Tidal";
+const src = "/home/demo/Music/Tidal";
 
 const highTimes = [1, 2, 3].map((n) =>
   track({

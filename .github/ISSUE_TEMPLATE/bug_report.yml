@@ -1,0 +1,40 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Please do not include personal information such as your name or
+        home folder path. For security problems use the private reporting option instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect and what happened instead?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: PodSync version
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options: [Linux, Windows]
+    validations:
+      required: true
+  - type: input
+    id: ipod
+    attributes:
+      label: iPod model and RepriseOS version
+      description: For example "iPod Classic 7th gen, RepriseOS 1.x with Folder Sync".
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log output
+      description: Paste the relevant lines from the PodSync log, if any.
+      render: text

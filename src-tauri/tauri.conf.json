@@ -55,7 +55,8 @@
         "desktopTemplate": "../packaging/podsync.desktop",
         "files": {
           "/usr/share/icons/hicolor/64x64/apps/podsync.png": "icons/64x64.png",
-          "/usr/share/icons/hicolor/256x256/apps/podsync.png": "icons/128x128@2x.png"
+          "/usr/share/icons/hicolor/256x256/apps/podsync.png": "icons/128x128@2x.png",
+          "/usr/share/icons/hicolor/48x48/apps/podsync.png": "icons/48x48.png"
         }
       },
       "rpm": {
@@ -64,7 +65,8 @@
         "desktopTemplate": "../packaging/podsync.desktop",
         "files": {
           "/usr/share/icons/hicolor/64x64/apps/podsync.png": "icons/64x64.png",
-          "/usr/share/icons/hicolor/256x256/apps/podsync.png": "icons/128x128@2x.png"
+          "/usr/share/icons/hicolor/256x256/apps/podsync.png": "icons/128x128@2x.png",
+          "/usr/share/icons/hicolor/48x48/apps/podsync.png": "icons/48x48.png"
         }
       }
     },

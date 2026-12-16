@@ -1,14 +1,27 @@
+<p align="center"><img src="assets/logo.png" alt="PodSync logo" width="128" height="128"></p>
+
 # PodSync
 
 PodSync puts music on an iPod Classic that runs RepriseOS with the **Codec** and **Folder Sync**
-extensions, plus the format extensions your music needs (see below). It copies albums from your music folder into `/Music/<Album>/` on the
-iPod, writes a cover the iPod can show, fixes tags that would split an album, and ejects the iPod
-safely so Folder Sync can import the music.
+extensions, plus the format extensions your music needs (see below). It copies albums from your
+music folders into `/Music/<Album>/` on the iPod, writes a cover the iPod can show, fixes tags that
+would split an album, and ejects the iPod safely so Folder Sync can import the music.
+
+> **Note:** PodSync was written with the help of AI (Claude). I direct the design, review the code and test it on real hardware, but treat it like any young project: back up your iPod's Music folder before syncing. Bug reports and pull requests are welcome.
 
 PodSync never touches `iPod_Control/iTunes` and never builds an iTunesDB: Folder Sync does that
 from `/Music` when you eject, or when you choose Settings › Folder Sync on the iPod.
 
-## Installeren
+## Made for RepriseOS
+
+<img src="assets/repriseos-logo.png" alt="RepriseOS logo" width="48" align="right">
+
+PodSync is an unofficial companion tool for RepriseOS and is not affiliated with or endorsed by the RepriseOS project. The UI style and the "R" in the logo are taken from the RepriseOS Installer (GPL-3.0). It works with RepriseOS and its Folder Sync extension only: PodSync prepares files, folders and covers, and never writes the iTunesDB, so music will not show up on stock Apple firmware.
+
+- [RepriseOS Installer](https://github.com/RepriseOS/installer): installs RepriseOS and its extensions (PodSync installs nothing itself).
+- [RepriseOS extensions](https://github.com/RepriseOS/extensions): Folder Sync, Codec, FLAC, Opus and the others.
+
+## Install
 
 Download the file for your system from the [Releases page](https://github.com/HyperNotZyper/podsync/releases).
 
@@ -57,34 +70,36 @@ They are written to `target/release/bundle/`. `NO_STRIP=true` is needed on Arch,
 bundler's `strip` does not understand Arch's newer binaries. Pushing a tag `vX.Y.Z` builds all of
 them (and the Arch package) in GitHub Actions and attaches them to a draft release.
 
-## Releases en versies
+## Releases and versions
 
-Downloads staan op de [Releases page](https://github.com/HyperNotZyper/podsync/releases): per
-release de `.exe` en `.msi` (Windows), `.deb`, `.rpm`, `.AppImage`, het Arch-pakket
-`.pkg.tar.zst` en een `SHA256SUMS`-bestand (`sha256sum -c SHA256SUMS`).
+Downloads are on the [Releases page](https://github.com/HyperNotZyper/podsync/releases): for every
+release the `.exe` and `.msi` (Windows), `.deb`, `.rpm`, `.AppImage`, the Arch package
+`.pkg.tar.zst`, and a `SHA256SUMS` file (check with `sha256sum -c SHA256SUMS`).
 
-Releases gaan automatisch. Bij elke push naar `main` leest de workflow `release.yml` de commit-berichten
-sinds de laatste tag (Conventional Commits) en kiest de volgende versie:
+Releases are automatic. On every push to `main` the `release.yml` workflow reads the commit messages
+since the last tag ([Conventional Commits](https://www.conventionalcommits.org/)) and picks the
+next version:
 
-| Commit | Versie | Voorbeeld |
+| Commit | Version | Example |
 | --- | --- | --- |
 | `fix: ...` | patch (0.1.0 → 0.1.1) | `fix: skip files Folder Sync cannot read` |
 | `feat: ...` | minor (0.1.1 → 0.2.0) | `feat(sync): sync several music folders` |
-| `feat!: ...`, `fix!: ...` of een regel `BREAKING CHANGE: ...` in de tekst | major (0.2.0 → 1.0.0) | `feat!: new settings file` |
-| `docs:`, `chore:`, `ci:`, `test:`, `refactor:`, zonder prefix | geen release | `docs: update the README` |
+| `feat!: ...`, `fix!: ...`, or a `BREAKING CHANGE: ...` line in the message | major (0.2.0 → 1.0.0) | `feat!: new settings file` |
+| `docs:`, `chore:`, `ci:`, `test:`, `refactor:`, or no prefix | no release | `docs: update the README` |
 
-Zijn er sinds de tag alleen commits uit de laatste rij, dan stopt de workflow netjes. De allereerste
-release is `v0.1.0`. De workflow test eerst, bouwt dan op Linux en Windows en in een Arch-container,
-en pas als alles gelukt is zet hij de versie in `package.json`, `Cargo.toml` (twee), `Cargo.lock`,
-`tauri.conf.json` en de PKGBUILD, commit dat als `chore(release): vX.Y.Z [skip ci]`, zet de tag en maakt
-de GitHub Release met release notes (per `feat`/`fix`) en alle bestanden.
+If only commits from the last row came in since the tag, the workflow stops without doing anything.
+The very first release is `v0.1.0`. The workflow runs the tests, builds on Linux and Windows and in an
+Arch container, and only when everything has succeeded does it write the version into
+`package.json`, both `Cargo.toml` files, `Cargo.lock`, `tauri.conf.json` and the PKGBUILD, commit that
+as `chore(release): vX.Y.Z [skip ci]`, push the tag and create the GitHub Release with release notes
+(grouped by `feat` and `fix`) and all files.
 
-Handmatig: Actions → Release → *Run workflow*. Met *dry run* aan (de standaard) laat hij alleen zien
-welke versie er zou komen; met *bump* kun je patch, minor of major afdwingen. Automatische releases
-bij een push staan alleen aan als de repository-variabele `RELEASES_ENABLED` op `true` staat
-(Settings → Secrets and variables → Actions → Variables); een eigen secret is niet nodig.
+To run it by hand: Actions → Release → *Run workflow*. With *dry run* on (the default) it only shows
+which version would come out; *bump* forces patch, minor or major. Automatic releases on a push are
+only on when the repository variable `RELEASES_ENABLED` is `true` (Settings → Secrets and variables →
+Actions → Variables). No secret of your own is needed.
 
-Het Arch-pakket installeer je met:
+Install the Arch package with:
 
 ```sh
 sudo pacman -U podsync-*.pkg.tar.zst
@@ -100,8 +115,20 @@ sudo pacman -U podsync-*.pkg.tar.zst
   cover or remove an album. Every tag change is backed up first and can be undone.
 - **Device**: storage and health checks with a fix for each problem, and **Eject safely**.
 
-Plug in the iPod and open it once in Dolphin, so it is mounted. PodSync notices it on its own.
-You can also choose the iPod folder by hand.
+### Detected automatically
+
+- **Music folders:** on the first start PodSync looks in the usual places (your system Music folder,
+  Downloads, and the folders of Tidal, tidal-dl-ng, streamrip, Soulseek and Nicotine+), shows what it
+  found with file counts, and lets you pick one or more. It never searches the whole disk. Chosen
+  folders are watched: new albums appear as *New* without pressing Refresh.
+- **The iPod:** PodSync notices it being plugged in or removed, mounts it through udisks when it is
+  connected but not mounted (Linux), and remembers the one you used by its FireWire GUID or volume id.
+  With several iPods you choose. Model, serial number and the extensions installed on the iPod are
+  shown on the Device screen; songs whose extension is missing are marked.
+- **When an iPod appears,** PodSync shows "N new albums ready to sync" with a **Sync** button, which
+  opens the usual preview. Nothing is written until you press Sync there. On the Device screen you can
+  switch on (both off by default) syncing new albums automatically and ejecting afterwards.
+- You can always choose the music folders or the iPod folder by hand.
 
 ### What PodSync looks after
 
@@ -140,12 +167,12 @@ Existing files are never overwritten, and nothing is deleted without your confir
 
 ### Files
 
-| What | Where |
-| --- | --- |
-| Settings | `~/.config/podsync/settings.json` |
-| Sync Log | `~/.local/share/podsync/logs/` |
-| Tag backups (for Undo) | `~/.local/share/podsync/tag-backups/` |
-| Scan cache | `~/.cache/podsync/` |
+| What | Linux | Windows |
+| --- | --- | --- |
+| Settings | `~/.config/podsync/settings.json` | `%APPDATA%\PodSync\settings.json` |
+| Sync Log | `~/.local/share/podsync/logs/` | `%APPDATA%\PodSync\logs\` |
+| Tag backups (for Undo) | `~/.local/share/podsync/tag-backups/` | `%APPDATA%\PodSync\tag-backups\` |
+| Scan cache | `~/.cache/podsync/` | `%LOCALAPPDATA%\PodSync\` |
 
 ## Development
 
@@ -166,5 +193,9 @@ pnpm typecheck && pnpm lint
 
 PodSync reuses the design and parts of the code of the
 [RepriseOS Installer](https://github.com/RepriseOS/installer), and is free software under the
-GNU General Public License v3.0, like the installer. See [COPYING](COPYING).
-PodSync is not part of RepriseOS. The icons are drawn for PodSync.
+GNU General Public License v3.0, like the installer. See [COPYING](COPYING). The "R" in the logo
+comes from the RepriseOS Installer; the rest of the icon and the other icons are drawn for PodSync.
+
+PodSync is an unofficial companion tool. It is not affiliated with or endorsed by the RepriseOS
+project, and it works with RepriseOS and Folder Sync only. It was written with the help of AI
+(Claude); see the note at the top.

@@ -185,9 +185,9 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn reads_the_music_folder_from_user_dirs() {
-        let text = "# comment\nXDG_DESKTOP_DIR=\"$HOME/Bureaublad\"\nXDG_MUSIC_DIR=\"$HOME/Muziek\"\n";
+        let text = "# comment\nXDG_DESKTOP_DIR=\"$HOME/Desktop\"\nXDG_MUSIC_DIR=\"$HOME/Music\"\n";
         let home = Path::new("/home/user");
-        assert_eq!(parse_user_dir(text, "XDG_MUSIC_DIR", home), Some(PathBuf::from("/home/user/Muziek")));
+        assert_eq!(parse_user_dir(text, "XDG_MUSIC_DIR", home), Some(PathBuf::from("/home/user/Music")));
         assert_eq!(parse_user_dir(text, "XDG_DOWNLOAD_DIR", home), None);
         assert_eq!(
             parse_user_dir("XDG_MUSIC_DIR=\"/data/Music\"", "XDG_MUSIC_DIR", home),

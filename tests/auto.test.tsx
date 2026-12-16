@@ -122,8 +122,8 @@ describe("Music folders", () => {
     await user.click(within(sheet).getByRole("button", { name: "Use 2 folders" }));
     await waitFor(() =>
       expect(mock.calls.find((c) => c.command === "scan_source")?.args.roots).toEqual([
-        "/home/demo/Muziek",
-        "/home/demo/Muziek/Tidal",
+        "/home/demo/Music",
+        "/home/demo/Music/Tidal",
       ]),
     );
   });

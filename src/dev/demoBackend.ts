@@ -33,7 +33,7 @@ export function createMockBackend(options: MockOptions = {}): Mock {
   const calls: Mock["calls"] = [];
   const withDevice = options.device ?? true;
   let settings: Settings = {
-    sourceDirs: ["/home/demo/Muziek/Tidal"],
+    sourceDirs: ["/home/demo/Music/Tidal"],
     sourcesChosen: true,
     lastIpod: null,
     lastIpodId: null,
@@ -108,14 +108,14 @@ export function createMockBackend(options: MockOptions = {}): Mock {
     remember_ipod: () => undefined,
     find_music_folders: () => [
       {
-        path: "/home/demo/Muziek",
+        path: "/home/demo/Music",
         label: "Music folder",
         files: 412,
         bytes: 9_800_000_000,
         truncated: false,
       },
       {
-        path: "/home/demo/Muziek/Tidal",
+        path: "/home/demo/Music/Tidal",
         label: "Tidal downloads",
         files: 120,
         bytes: 4_100_000_000,
@@ -210,7 +210,7 @@ export function createMockBackend(options: MockOptions = {}): Mock {
       listeners.set(event, set);
       return () => set.delete(handler as (payload: unknown) => void);
     },
-    pickFolder: async () => "/home/demo/Muziek/Tidal",
+    pickFolder: async () => "/home/demo/Music/Tidal",
     pickImage: async () => "/home/demo/cover.jpg",
     openUrl: async () => undefined,
   };

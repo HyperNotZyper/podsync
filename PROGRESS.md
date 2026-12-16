@@ -111,7 +111,7 @@ Reference: github.com/RepriseOS/installer (`bundle` in tauri.conf.json, release.
 - [x] f) .github/workflows/release.yml (tag vX.Y.Z: ubuntu-22.04 deb/rpm/AppImage, windows-latest
       nsis/msi, archlinux container for the .pkg.tar.zst, all on one draft release) and test.yml
       (every push: typecheck, Biome, Vitest, cargo test and clippy on ubuntu-22.04 and windows-latest)
-- [x] g) README "Installeren" per platform
+- [x] g) README "Install" section per platform
 - [x] h) Local Linux build done (see "Built files" below)
 
 ## Task 4: automatic detection
@@ -188,3 +188,18 @@ release workflow.
   - Pushes to main only release when the repository variable RELEASES_ENABLED is `true`, so adding
     the workflow does not release by itself. test.yml skips main pushes (release.yml runs it).
 - [ ] Dry run on GitHub, then the first real run for v0.1.0 (waiting for approval)
+
+## Task 5: icon, README, English, public-ready
+
+- [x] Icon: `assets/logo.png` / `assets/logo.svg` (iPod, sync arrows, the "R" from the RepriseOS
+      Installer) replaces the old icon in `src-tauri/icons` (generated with `pnpm tauri icon`),
+      the About page, README, deb/rpm/PKGBUILD/install.sh. Checked at 32 and 48 px: the R turns into
+      a blob, so 16/24/32/48 px use the version without the R and 64 px and up keep it
+      (icon.ico mixes both). Home does not show an app icon, to stay identical to the Installer.
+- [x] `assets/repriseos-logo.png` fetched from the RepriseOS Installer repo (used in the README).
+- [x] README: logo, AI note, "Made for RepriseOS" (unofficial, not affiliated, RepriseOS only),
+      credits. About page has the same notice plus the AI remark (covered in tests/home.test.tsx).
+- [x] Everything in the repo is English (README, UI, errors, comments, tests, demo data).
+- [x] Public-readiness: full git history searched for personal paths, email addresses, device
+      names and tokens: nothing found. SECURITY.md and issue templates added. COPYING is GPL-3.0.
+- [ ] The repository is still private; no release and no tag exist.

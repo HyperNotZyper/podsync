@@ -35,12 +35,25 @@ export function AboutScreen({ onDone }: { onDone: () => void }) {
       <div className="mx-auto mt-5 max-w-100 space-y-3 text-[13px] leading-6 text-body">
         <p>Puts music on an iPod Classic running RepriseOS with Folder Sync.</p>
         <p>
-          PodSync reuses the design and parts of the code of the{" "}
+          PodSync is an unofficial companion tool for RepriseOS. It is not affiliated with or
+          endorsed by the RepriseOS project, and it works with RepriseOS and its Folder Sync
+          extension only.
+        </p>
+        <p>
+          The UI style and the “R” in the logo come from the{" "}
           <ExternalLink href="https://github.com/RepriseOS/installer">
             RepriseOS Installer
-          </ExternalLink>{" "}
-          and, like it, is free software under the GNU General Public License v3.0. PodSync is not
-          part of RepriseOS.
+          </ExternalLink>
+          , which PodSync also reuses parts of the code of. Like it, PodSync is free software under
+          the GNU General Public License v3.0. See also the{" "}
+          <ExternalLink href="https://github.com/RepriseOS/extensions">
+            RepriseOS extensions
+          </ExternalLink>
+          .
+        </p>
+        <p>
+          PodSync was written with the help of AI (Claude) and tested on real hardware. Back up your
+          iPod’s Music folder before syncing.
         </p>
         {info && <p className="break-all text-[12px]">Today’s log: {info.logFile}</p>}
       </div>

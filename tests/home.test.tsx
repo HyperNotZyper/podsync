@@ -39,5 +39,13 @@ describe("Home", () => {
     const link = await screen.findByRole("link", { name: /RepriseOS Installer/ });
     expect(link).toHaveAttribute("href", "https://github.com/RepriseOS/installer");
     expect((await screen.findAllByText(/GNU General Public License/i)).length).toBeGreaterThan(0);
+    expect(
+      screen.getByText(/not affiliated with or\s+endorsed by the RepriseOS project/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/written with the help of AI \(Claude\)/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /RepriseOS extensions/ })).toHaveAttribute(
+      "href",
+      "https://github.com/RepriseOS/extensions",
+    );
   });
 });
