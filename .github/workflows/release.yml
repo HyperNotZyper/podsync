@@ -105,7 +105,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libudev-dev build-essential libssl-dev librsvg2-dev patchelf libfuse2 rpm file
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libudev-dev build-essential libssl-dev librsvg2-dev libayatana-appindicator3-dev patchelf libfuse2 rpm file
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Set the version (the release commit made later has the same content)
@@ -133,7 +133,7 @@ jobs:
       image: archlinux:base-devel
     steps:
       - name: Packages
-        run: pacman -Syu --noconfirm git python nodejs pnpm rust webkit2gtk-4.1 gtk3 openssl librsvg
+        run: pacman -Syu --noconfirm git python nodejs pnpm rust webkit2gtk-4.1 gtk3 udisks2 base-devel openssl librsvg libayatana-appindicator patchelf
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.plan.outputs.sha }}

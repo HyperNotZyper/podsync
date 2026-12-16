@@ -15,9 +15,8 @@ pkgdesc='Put music on an iPod Classic running RepriseOS with Folder Sync'
 arch=('x86_64' 'aarch64')
 url='https://github.com/HyperNotZyper/podsync'
 license=('GPL-3.0-only')
-depends=('webkit2gtk-4.1' 'gtk3')
-makedepends=('cargo' 'nodejs' 'pnpm')
-optdepends=('udisks2: mount and safely eject the iPod')
+depends=('webkit2gtk-4.1' 'gtk3' 'udisks2')
+makedepends=('cargo' 'nodejs' 'pnpm' 'base-devel' 'librsvg' 'libayatana-appindicator' 'patchelf')
 options=('!lto')
 
 _checkout="$(cd "$startdir/../.." 2>/dev/null && pwd)"

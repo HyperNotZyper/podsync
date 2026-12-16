@@ -17,7 +17,7 @@ if [[ "${1:-}" == "--uninstall" ]]; then
 fi
 
 for tool in pnpm cargo; do
-  command -v "$tool" >/dev/null || { echo "Install $tool first (sudo pacman -S pnpm rust)." >&2; exit 1; }
+  command -v "$tool" >/dev/null || { echo "Install $tool first (see "Requirements" in the README)." >&2; exit 1; }
 done
 
 pnpm install --frozen-lockfile
