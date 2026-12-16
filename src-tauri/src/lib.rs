@@ -55,6 +55,8 @@ pub fn run() {
             library::set_ipod_cover,
             library::plan_track_order,
             library::fix_track_order,
+            library::plan_album_fixes,
+            library::apply_album_fixes,
             sync::plan_sync,
             sync::run_sync,
             sync::cancel_sync,

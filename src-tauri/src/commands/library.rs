@@ -163,7 +163,11 @@ pub fn plan_track_order(app: AppHandle, album_id: String) -> Result<Vec<podsync_
 /// Writes the track numbers from the file names into the songs of an album on the iPod, with a
 /// backup of the old tags that can be undone. The GUI shows the preview and asks first.
 #[tauri::command]
-pub async fn fix_track_order(app: AppHandle, album_id: String) -> Result<podsync_core::tags::TagBackup, String> {
+pub async fn fix_track_order(
+    app: AppHandle,
+    album_id: String,
+    on_progress: Channel<podsync_core::sync::SyncProgress>,
+) -> Result<podsync_core::tags::TagOutcome, String> {
     blocking(move || {
         let state = app.state::<AppState>();
         let _writing = state.writing.try_lock().map_err(|_| "Another task is still running.")?;
@@ -174,13 +178,63 @@ pub async fn fix_track_order(app: AppHandle, album_id: String) -> Result<podsync
             return Err("The file names give no track numbers to write.".into());
         }
         let edits: Vec<_> = changes.iter().map(|n| (n.path.clone(), n.edit())).collect();
-        let backup = podsync_core::tags::apply_with_backup(&edits, &state.paths.tag_backups_dir(), &format!("Track numbers of \"{}\" from the file names", album.title))?;
-        let mut cache = lock(&state.cache)?;
-        for (p, _) in &edits {
-            cache.forget(p);
+        let description = format!("Track numbers of \"{}\" from the file names", album.title);
+        let outcome = super::tags::run_tags(&app, &edits, &description, Some(&lib.root), &on_progress)?;
+        log(&app, format!("Wrote track numbers from the file names for {} of {} songs of \"{}\".{}", outcome.done, outcome.total, album.title, super::tags::backup_note(&outcome)));
+        Ok(outcome)
+    })
+    .await
+}
+
+/// What is wrong with an album and what would fix it. Writes nothing. `side` is "ipod" for an
+/// album on the iPod or "source" for a new one.
+#[tauri::command]
+pub async fn plan_album_fixes(app: AppHandle, album_id: String, side: podsync_core::fixplan::Side) -> Result<podsync_core::fixplan::FixPlan, String> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let ipod = lock(&state.ipod)?.clone();
+        let source = lock(&state.source)?.clone();
+        let (lib, root) = match side {
+            podsync_core::fixplan::Side::Ipod => (ipod.as_ref(), ipod.as_ref().map(|l| l.root.clone())),
+            podsync_core::fixplan::Side::Source => (source.as_ref(), ipod.as_ref().map(|l| l.root.clone())),
+        };
+        let album = lib.and_then(|l| l.albums.iter().find(|a| a.id == album_id)).ok_or("That album is no longer in the library; press Refresh.")?;
+        let installed = root.as_ref().filter(|r| r.join("Reprise/Extensions").is_dir()).map(|r| podsync_core::checks::installed_extensions(r));
+        Ok(podsync_core::fixplan::plan_fixes(album, side, root.as_deref(), installed.as_ref()))
+    })
+    .await
+}
+
+/// Carries out the fixes the user ticked for an album on the iPod. Progress goes to
+/// `on_progress`; `cancel_sync` stops it. One tag backup covers all tag changes (Undo).
+#[tauri::command]
+pub async fn apply_album_fixes(
+    app: AppHandle,
+    album_id: String,
+    choices: Vec<podsync_core::fixplan::Choice>,
+    on_progress: Channel<podsync_core::sync::SyncProgress>,
+) -> Result<podsync_core::fixplan::FixReport, String> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let _writing = state.writing.try_lock().map_err(|_| "Another task is still running.")?;
+        let lib = lock(&state.ipod)?.clone().ok_or("Scan the iPod first.")?;
+        if podsync_core::device::inspect_path(&lib.root)?.read_only {
+            return Err("The iPod is mounted read-only; PodSync cannot write to it.".into());
         }
-        log(&app, format!("Wrote track numbers from the file names for {} songs of \"{}\" (backup {}).", edits.len(), album.title, backup.id));
-        Ok(backup)
+        let album = lib.albums.iter().find(|a| a.id == album_id).ok_or("That album is no longer on the iPod.")?;
+        let installed = lib.root.join("Reprise/Extensions").is_dir().then(|| podsync_core::checks::installed_extensions(&lib.root));
+        let plan = podsync_core::fixplan::plan_fixes(album, podsync_core::fixplan::Side::Ipod, Some(&lib.root), installed.as_ref());
+        state.cancel.store(false, std::sync::atomic::Ordering::Relaxed);
+        log(&app, format!("Fixing \"{}\": {} chosen.", album.title, choices.len()));
+        let report = podsync_core::fixplan::apply_fixes(&lib.root, album, &plan, &choices, &state.paths.tag_backups_dir(), &state.cancel, &mut |l| log(&app, l), &mut |p| {
+            let _ = on_progress.send(p);
+        })?;
+        let mut cache = lock(&state.cache)?;
+        for t in &album.tracks {
+            cache.forget(&t.path);
+            cache.forget(&t.path.with_extension("flac"));
+        }
+        Ok(report)
     })
     .await
 }

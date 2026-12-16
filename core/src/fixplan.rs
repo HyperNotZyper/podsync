@@ -1,0 +1,602 @@
+//! What is wrong with one album and what would fix it: the plan behind the Fix dialog.
+//!
+//! [`plan_fixes`] only reads. Every problem is described in plain words with what it does on the
+//! iPod, and each fix comes with the exact changes it would make. [`apply_fixes`] then carries out
+//! the fixes the user ticked, tag changes first (with one backup that Undo can reverse), then
+//! conversions, removals and covers. Nothing is written or deleted before that.
+
+use crate::library::{Album, IssueKind};
+use crate::plan::{default_cover, CoverSource};
+use crate::sync::{Phase, SyncProgress};
+use crate::tags::{self, TagBackup, TagEdit};
+use crate::trackorder::Order;
+use crate::{fixes, Result};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum Side {
+    /// An album on the iPod: the fixes change the copies there.
+    Ipod,
+    /// A new album in the music folder: tag fixes are kept and written to the copies at the sync.
+    Source,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PathEdit {
+    pub path: PathBuf,
+    pub edit: TagEdit,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct FixOption {
+    pub id: String,
+    pub label: String,
+    /// Exactly what changes, one line each.
+    pub preview: Vec<String>,
+    /// Changes tags or adds a file; never deletes or replaces music.
+    pub safe: bool,
+    /// For tag fixes: the edit for every file, so a new album can keep them for the sync.
+    pub edits: Vec<PathEdit>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Problem {
+    pub id: String,
+    /// What is wrong, in plain words.
+    pub title: String,
+    /// What it does on the iPod.
+    pub consequence: String,
+    /// The songs it concerns.
+    pub songs: Vec<String>,
+    /// The ways PodSync can fix it; empty when it cannot.
+    pub options: Vec<FixOption>,
+    /// The option that is ticked at first. `None` when the user has to choose.
+    pub default_option: Option<String>,
+    /// Said instead of a fix button: what to do, or what PodSync does by itself.
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct FixPlan {
+    pub album_id: String,
+    pub title: String,
+    pub side: Side,
+    pub problems: Vec<Problem>,
+}
+
+impl FixPlan {
+    pub fn fixable(&self) -> bool {
+        self.problems.iter().any(|p| !p.options.is_empty())
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Choice {
+    pub problem: String,
+    pub option: String,
+}
+
+/// What a run of fixes did.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct FixReport {
+    pub problems_fixed: usize,
+    /// Files whose tags changed, were converted or were written.
+    pub files_changed: usize,
+    pub converted: usize,
+    pub removed: usize,
+    pub covers: usize,
+    pub backup: Option<TagBackup>,
+    pub cancelled: bool,
+    /// What was done and what was not, for the summary.
+    pub done: Vec<String>,
+    pub not_done: Vec<String>,
+    pub errors: Vec<String>,
+}
+
+fn name_of(path: &Path) -> String {
+    path.file_name().unwrap_or_default().to_string_lossy().into_owned()
+}
+
+fn most_common(values: impl Iterator<Item = String>) -> Option<String> {
+    let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+    for v in values.filter(|v| !v.trim().is_empty()) {
+        *counts.entry(v).or_default() += 1;
+    }
+    counts.into_iter().max_by_key(|(_, n)| *n).map(|(v, _)| v)
+}
+
+fn plural(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
+/// The edit that merges an album: the most common ALBUM and ALBUMARTIST, no COMPILATION flag.
+/// Only the songs that differ get an edit.
+fn merge_edits(album: &Album) -> (Vec<PathEdit>, Vec<String>) {
+    let title = most_common(album.tracks.iter().filter_map(|t| t.album.clone())).unwrap_or_else(|| album.title.clone());
+    let artist = most_common(album.tracks.iter().map(|t| t.effective_album_artist())).unwrap_or_else(|| album.artist.clone());
+    let mut edits = Vec::new();
+    let (mut n_album, mut n_artist, mut n_comp) = (0, 0, 0);
+    for t in &album.tracks {
+        let mut edit = TagEdit::default();
+        if t.album.as_deref() != Some(title.as_str()) {
+            edit.album = Some(title.clone());
+            n_album += 1;
+        }
+        if t.album_artist.as_deref() != Some(artist.as_str()) {
+            edit.album_artist = Some(artist.clone());
+            n_artist += 1;
+        }
+        if t.compilation {
+            edit.compilation = Some(false);
+            n_comp += 1;
+        }
+        if !edit.is_empty() {
+            edits.push(PathEdit { path: t.path.clone(), edit });
+        }
+    }
+    let mut preview = Vec::new();
+    if n_album > 0 {
+        preview.push(format!("Set ALBUM to {title} on {}", plural(n_album, "song", "songs")));
+    }
+    if n_artist > 0 {
+        preview.push(format!("Set ALBUMARTIST to {artist} on {}", plural(n_artist, "song", "songs")));
+    }
+    if n_comp > 0 {
+        preview.push(format!("Remove COMPILATION on {}", plural(n_comp, "song", "songs")));
+    }
+    (edits, preview)
+}
+
+/// What is wrong with an album and how it can be fixed. `installed` is the set of extension ids
+/// on the iPod (`None` when it is not known, which says nothing about extensions).
+pub fn plan_fixes(album: &Album, side: Side, root: Option<&Path>, installed: Option<&BTreeSet<String>>) -> FixPlan {
+    let mut problems = Vec::new();
+    let tracks = &album.tracks;
+    let on_ipod = side == Side::Ipod;
+
+    // Track numbers.
+    match &album.order {
+        Order::Fine => {}
+        Order::FromNames { .. } => {
+            let changes = album.order.changes(tracks);
+            if !changes.is_empty() {
+                let note = (!on_ipod).then(|| "The track numbers are also written automatically when you sync.".to_string());
+                problems.push(Problem {
+                    id: "track-numbers".into(),
+                    title: "Track numbers are missing".into(),
+                    consequence: "The iPod may play the songs in the wrong order.".into(),
+                    songs: changes.iter().map(|n| n.file_name.clone()).collect(),
+                    options: vec![FixOption {
+                        id: "from-names".into(),
+                        label: "Write the track numbers from the file names".into(),
+                        preview: changes.iter().map(|n| format!("{}: {}", n.file_name, n.describe())).collect(),
+                        safe: true,
+                        edits: changes.iter().map(|n| PathEdit { path: n.path.clone(), edit: n.edit() }).collect(),
+                    }],
+                    default_option: Some("from-names".into()),
+                    note,
+                });
+            }
+        }
+        Order::Unclear { reason } => problems.push(Problem {
+            id: "track-numbers".into(),
+            title: "Track numbers are missing".into(),
+            consequence: "The iPod may play the songs in the wrong order.".into(),
+            songs: tracks.iter().map(|t| t.file_name.clone()).collect(),
+            options: Vec::new(),
+            default_option: None,
+            note: Some(format!("PodSync cannot take the order from the file names: {reason}. Use Edit tags to number the songs.")),
+        }),
+    }
+
+    // The iPod would show the album twice.
+    if let Some(issue) = album.issue(&IssueKind::Split) {
+        let (edits, preview) = merge_edits(album);
+        let shown = issue.message.split_whitespace().find_map(|w| w.parse::<usize>().ok()).unwrap_or(2);
+        problems.push(Problem {
+            id: "split".into(),
+            title: format!("Album would be split in {}", if shown == 2 { "two".to_string() } else { shown.to_string() }),
+            consequence: "The songs differ in ALBUM, ALBUMARTIST or COMPILATION, so the iPod lists them as separate albums.".into(),
+            songs: edits.iter().map(|e| name_of(&e.path)).collect(),
+            options: vec![FixOption {
+                id: "merge".into(),
+                label: "Merge into one album".into(),
+                preview,
+                safe: true,
+                edits,
+            }],
+            default_option: Some("merge".into()),
+            note: None,
+        });
+    }
+
+    // Songs the iPod cannot play.
+    let broken: Vec<_> = tracks.iter().filter(|t| crate::media::track_problems(t).iter().any(|p| p.skips())).collect();
+    if !broken.is_empty() {
+        if on_ipod {
+            let mut convert = Vec::new();
+            let mut remove = Vec::new();
+            let mut left_alone = 0;
+            for t in &broken {
+                remove.push(format!("{}: remove from the iPod", t.file_name));
+                match crate::convert::spec_for(t, crate::convert::Mode::Unplayable) {
+                    Some(spec) => {
+                        let mut line = format!("{}: Convert to {}-bit/{} kHz", t.file_name, spec.bits, crate::convert::khz(spec.rate));
+                        if spec.downmix {
+                            line.push_str(&format!(" stereo (mixed down from {} channels)", t.channels.unwrap_or(2)));
+                        } else if let Some(rate) = t.sample_rate {
+                            line.push_str(&format!(" (from {} kHz)", crate::convert::khz(rate)));
+                        }
+                        convert.push(line)
+                    }
+                    None => left_alone += 1,
+                }
+            }
+            let mut options = Vec::new();
+            if !convert.is_empty() {
+                options.push(FixOption {
+                    id: "convert".into(),
+                    label: "Convert (downsample)".into(),
+                    preview: convert,
+                    safe: false,
+                    edits: Vec::new(),
+                });
+            }
+            options.push(FixOption { id: "remove".into(), label: "Remove from iPod".into(), preview: remove, safe: false, edits: Vec::new() });
+            problems.push(Problem {
+                id: "unplayable".into(),
+                title: format!("{} cannot be played", plural(broken.len(), "song", "songs")),
+                consequence: "The iPod skips these songs: they are on it but never play.".into(),
+                songs: broken
+                    .iter()
+                    .map(|t| format!("{} ({})", t.file_name, crate::media::quality_label(t)))
+                    .collect(),
+                options,
+                default_option: None,
+                note: (left_alone > 0).then(|| format!("PodSync cannot convert {} of them; they can only be removed.", plural(left_alone, "song", "songs"))),
+            });
+        } else {
+            problems.push(Problem {
+                id: "unplayable".into(),
+                title: format!("{} cannot be played", plural(broken.len(), "song", "songs")),
+                consequence: "The iPod would skip these songs.".into(),
+                songs: broken.iter().map(|t| format!("{} ({})", t.file_name, crate::media::quality_label(t))).collect(),
+                options: Vec::new(),
+                default_option: None,
+                note: Some("PodSync asks whether to convert or skip them when you sync.".into()),
+            });
+        }
+    }
+
+    // Cover.
+    if album.issue(&IssueKind::CoverNotSafe).is_some() && on_ipod {
+        if let Some(file) = &album.cover_file {
+            problems.push(Problem {
+                id: "cover-unsafe".into(),
+                title: "cover.jpg may show broken".into(),
+                consequence: "The iPod can show a progressive or very large cover as a broken picture.".into(),
+                songs: Vec::new(),
+                options: vec![FixOption {
+                    id: "convert-cover".into(),
+                    label: "Make a safe cover.jpg".into(),
+                    preview: vec![format!(
+                        "Convert {} to a 320x320 baseline JPEG; the old file is kept as {}.original",
+                        name_of(file),
+                        name_of(file)
+                    )],
+                    safe: true,
+                    edits: Vec::new(),
+                }],
+                default_option: Some("convert-cover".into()),
+                note: None,
+            });
+        }
+    }
+    if album.issue(&IssueKind::MixedCovers).is_some() {
+        problems.push(Problem {
+            id: "mixed-covers".into(),
+            title: "The songs carry different covers".into(),
+            consequence: "PodSync cannot know which one the album should show.".into(),
+            songs: Vec::new(),
+            options: Vec::new(),
+            default_option: None,
+            note: Some("Choose the cover with “Choose other cover…” in the album.".into()),
+        });
+    } else if album.cover_file.is_none() && album.issue(&IssueKind::NoCover).is_some() {
+        let source = default_cover(album);
+        let can = on_ipod && source.is_some() && album.folder.is_some();
+        problems.push(Problem {
+            id: "no-cover".into(),
+            title: "No cover.jpg".into(),
+            consequence: "The album shows without a cover on the iPod.".into(),
+            songs: Vec::new(),
+            options: if can {
+                vec![FixOption {
+                    id: "cover".into(),
+                    label: "Write cover.jpg".into(),
+                    preview: vec![format!(
+                        "Write cover.jpg (320x320 baseline JPEG) from {}",
+                        source.as_ref().map(|s| s.describe()).unwrap_or_default()
+                    )],
+                    safe: true,
+                    edits: Vec::new(),
+                }]
+            } else {
+                Vec::new()
+            },
+            default_option: can.then(|| "cover".to_string()),
+            note: if can {
+                None
+            } else if !on_ipod && source.is_some() {
+                Some("PodSync writes a cover.jpg from the songs when you sync.".into())
+            } else {
+                Some("No picture was found in the folder or in the songs. Choose one with “Choose other cover…”.".into())
+            },
+        });
+    }
+
+    // Extensions the songs need and the iPod lacks: PodSync installs nothing.
+    if let Some(installed) = installed {
+        let mut missing: BTreeMap<&str, (String, usize)> = BTreeMap::new();
+        for t in tracks {
+            if let Some(id) = t.needs.as_deref() {
+                if let Some((id, name)) = crate::playback::FORMAT_EXTENSIONS.iter().find(|(e, _)| *e == id) {
+                    if !installed.contains(&id.replace('-', "")) {
+                        missing.entry(id).or_insert((name.to_string(), 0)).1 += 1;
+                    }
+                }
+            }
+        }
+        for (id, (name, songs)) in missing {
+            problems.push(Problem {
+                id: format!("extension-{id}"),
+                title: format!("The {name} extension is not installed on the iPod"),
+                consequence: format!("{} stay at 0:00 until it is installed.", plural(songs, "song", "songs")),
+                songs: Vec::new(),
+                options: Vec::new(),
+                default_option: None,
+                note: Some("PodSync installs nothing. Install it with the RepriseOS Installer.".into()),
+            });
+        }
+    }
+    let _ = root;
+
+    // Anything else that is a warning and was not covered above.
+    for issue in &album.issues {
+        let covered = matches!(
+            issue.kind,
+            IssueKind::Split
+                | IssueKind::TrackNumbers
+                | IssueKind::NoCover
+                | IssueKind::MixedCovers
+                | IssueKind::CoverNotSafe
+                | IssueKind::Converted
+                | IssueKind::TooManyChannels
+                | IssueKind::SampleRateTooHigh
+                | IssueKind::Unplayable
+        );
+        if !covered && issue.severity == crate::library::Severity::Warning {
+            problems.push(Problem {
+                id: format!("other-{}", problems.len()),
+                title: issue.message.clone(),
+                consequence: String::new(),
+                songs: issue.tracks.iter().map(|p| name_of(p)).collect(),
+                options: Vec::new(),
+                default_option: None,
+                note: Some("PodSync cannot fix this by itself.".into()),
+            });
+        }
+    }
+
+    FixPlan { album_id: album.id.clone(), title: album.title.clone(), side, problems }
+}
+
+fn merge_edit(into: &mut TagEdit, from: &TagEdit) {
+    macro_rules! take {
+        ($f:ident) => {
+            if from.$f.is_some() {
+                into.$f = from.$f.clone();
+            }
+        };
+    }
+    take!(title);
+    take!(artist);
+    take!(album);
+    take!(album_artist);
+    take!(genre);
+    take!(year);
+    take!(track);
+    take!(disc);
+    take!(compilation);
+}
+
+/// Carries out the chosen fixes for an album on the iPod. The choices come from the dialog, which
+/// showed their previews first; a choice that names nothing PodSync can do is reported, not run.
+#[allow(clippy::too_many_arguments)]
+pub fn apply_fixes(
+    root: &Path,
+    album: &Album,
+    plan: &FixPlan,
+    choices: &[Choice],
+    backups: &Path,
+    cancel: &AtomicBool,
+    log: &mut dyn FnMut(String),
+    progress: &mut dyn FnMut(SyncProgress),
+) -> Result<FixReport> {
+    let mut report = FixReport::default();
+    let mut tag_edits: BTreeMap<PathBuf, TagEdit> = BTreeMap::new();
+    let mut convert = Vec::new();
+    let mut remove: Vec<PathBuf> = Vec::new();
+    let mut cover: Option<&str> = None;
+    let mut chosen: Vec<(&Problem, &FixOption)> = Vec::new();
+    for c in choices {
+        let Some(problem) = plan.problems.iter().find(|p| p.id == c.problem) else {
+            report.errors.push(format!("Unknown problem {}.", c.problem));
+            continue;
+        };
+        let Some(option) = problem.options.iter().find(|o| o.id == c.option) else {
+            report.errors.push(format!("Unknown fix {} for {}.", c.option, problem.title));
+            continue;
+        };
+        chosen.push((problem, option));
+    }
+    for (problem, option) in &chosen {
+        for e in &option.edits {
+            merge_edit(tag_edits.entry(e.path.clone()).or_default(), &e.edit);
+        }
+        match option.id.as_str() {
+            "convert" => {
+                let items = fixes::plan_convert_on_ipod(root, &crate::library::Library { albums: vec![album.clone()], root: root.to_path_buf(), ..Default::default() }, crate::convert::Mode::Unplayable);
+                convert.extend(items);
+            }
+            "remove" => {
+                remove.extend(
+                    album
+                        .tracks
+                        .iter()
+                        .filter(|t| crate::media::track_problems(t).iter().any(|p| p.skips()))
+                        .map(|t| t.path.clone()),
+                );
+            }
+            "cover" | "convert-cover" => cover = Some(if option.id == "cover" { "cover" } else { "convert-cover" }),
+            _ => {}
+        }
+        let _ = problem;
+    }
+    // A song that is going to be removed needs no tag change; one that is converted keeps its tags.
+    tag_edits.retain(|p, _| !remove.contains(p));
+    let mut failed: BTreeSet<&str> = BTreeSet::new();
+
+    if !tag_edits.is_empty() {
+        let edits: Vec<_> = tag_edits.into_iter().collect();
+        let desc = format!("Fix \"{}\"", album.title);
+        match tags::apply_with_backup_run(&edits, backups, &desc, &|_| true, cancel, log, progress) {
+            Ok(out) => {
+                report.files_changed += out.done;
+                if out.cancelled {
+                    report.cancelled = true;
+                    report.done.push(format!("Changed tags of {} of {}", out.done, out.total));
+                    report.not_done.push(format!("{} were left as they were", plural(out.total - out.done, "song", "songs")));
+                } else {
+                    report.done.push(format!("Changed tags of {}", plural(out.done, "song", "songs")));
+                }
+                report.backup = out.backup;
+            }
+            Err(e) => {
+                report.errors.push(e);
+                for (p, o) in &chosen {
+                    if !o.edits.is_empty() {
+                        failed.insert(p.id.as_str());
+                    }
+                }
+            }
+        }
+    }
+
+    if !convert.is_empty() && !report.cancelled {
+        let sizes: Vec<u64> = convert
+            .iter()
+            .map(|c| album.tracks.iter().find(|t| t.path == c.original).map(|t| t.size).unwrap_or(0))
+            .collect();
+        let total: u64 = sizes.iter().sum();
+        let mut tracker = crate::progress::Tracker::new();
+        let n = convert.len();
+        let mut last_index = 0usize;
+        let (done, errors, cancelled) = fixes::convert_on_ipod(&convert, cancel, log, &mut |i, count, fraction| {
+            let before: u64 = sizes[..i.saturating_sub(1)].iter().sum();
+            let current = (sizes.get(i.saturating_sub(1)).copied().unwrap_or(0) as f64 * fraction as f64) as u64;
+            last_index = i;
+            progress(SyncProgress {
+                phase: Phase::Convert,
+                file: String::new(),
+                index: i.saturating_sub(1),
+                count,
+                bytes_done: before + current,
+                bytes_total: total,
+                convert_index: i,
+                convert_count: n,
+                eta_secs: tracker.tick(before + current, total, i.saturating_sub(1)),
+            });
+        });
+        let _ = last_index;
+        report.converted = done;
+        report.files_changed += done;
+        report.errors.extend(errors);
+        if done > 0 {
+            report.done.push(format!("Converted {}", plural(done, "song", "songs")));
+        }
+        if cancelled {
+            report.cancelled = true;
+            report.not_done.push(format!("{} not converted", plural(n - done, "song", "songs")));
+        } else if done < n {
+            failed.insert("unplayable");
+        }
+    }
+
+    if !remove.is_empty() && !report.cancelled {
+        let (removed, errors) = fixes::remove_tracks(root, &remove);
+        report.removed = removed;
+        report.errors.extend(errors);
+        if removed > 0 {
+            log(format!("Removed {} from the iPod (\"{}\").", plural(removed, "song", "songs"), album.title));
+            report.done.push(format!("Removed {} from the iPod", plural(removed, "song", "songs")));
+        }
+    }
+
+    if let Some(kind) = cover {
+        if !report.cancelled {
+            let result = if kind == "cover" {
+                let source = default_cover(album).ok_or("No picture was found to make a cover from.");
+                source
+                    .map_err(|e| e.to_string())
+                    .and_then(|s: CoverSource| fixes::set_ipod_cover(album, s, false))
+            } else {
+                album
+                    .cover_file
+                    .as_ref()
+                    .ok_or_else(|| "The album has no cover file.".to_string())
+                    .and_then(|f| fixes::convert_cover(f).map(|_| true))
+            };
+            match result {
+                Ok(true) => {
+                    report.covers += 1;
+                    report.files_changed += 1;
+                    report.done.push("Wrote cover.jpg".into());
+                    log(format!("Fixed the cover of /Music/{}.", album.folder.clone().unwrap_or_default()));
+                }
+                Ok(false) => report.not_done.push("cover.jpg was already there and was kept".into()),
+                Err(e) => {
+                    report.errors.push(e);
+                    failed.insert(if kind == "cover" { "no-cover" } else { "cover-unsafe" });
+                }
+            }
+        }
+    }
+
+    if report.cancelled {
+        report.not_done.push("Nothing else was changed after you stopped".into());
+    }
+    report.problems_fixed = chosen
+        .iter()
+        .filter(|(p, _)| !failed.contains(p.id.as_str()))
+        .count()
+        .saturating_sub(if report.cancelled { chosen.len() } else { 0 });
+    log(format!(
+        "Fixed {} of \"{}\": {} changed.{}",
+        plural(report.problems_fixed, "problem", "problems"),
+        album.title,
+        plural(report.files_changed, "file", "files"),
+        if report.cancelled { " Stopped early." } else { "" }
+    ));
+    Ok(report)
+}

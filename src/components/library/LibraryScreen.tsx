@@ -8,6 +8,7 @@ import { Button } from "../ui/Button";
 import { ConfirmSheet } from "../ui/ConfirmSheet";
 import { ActionBar } from "./ActionBar";
 import { Browser, type BrowserTab } from "./Browser";
+import { FixSheet } from "./FixSheet";
 import { TagEditorSheet } from "./TagEditorSheet";
 
 const tabs: BrowserTab[] = [
@@ -30,6 +31,7 @@ const statusOptions: StatusOption[] = [
 export function LibraryScreen({ onBack, initialTab }: { onBack: () => void; initialTab?: string }) {
   const { ipod, device, ipodScan } = useApp();
   const [removing, setRemoving] = React.useState<Album | null>(null);
+  const [fixing, setFixing] = React.useState<Album | null>(null);
   const [opened, setOpened] = React.useState<{
     tracks: TrackInfo[];
     clear: () => void;
@@ -39,10 +41,14 @@ export function LibraryScreen({ onBack, initialTab }: { onBack: () => void; init
   const albums = ipod?.albums ?? [];
   const loose = ipod?.loose.length ?? 0;
 
-  function action(album: Album, open: () => void) {
+  function action(album: Album) {
     if (hasWarning(album)) {
       return (
-        <Button.Root size="compact" className="h-8 min-w-20 px-3.5 text-[12px]" onClick={open}>
+        <Button.Root
+          size="compact"
+          className="h-8 min-w-20 px-3.5 text-[12px]"
+          onClick={() => setFixing(album)}
+        >
           Fix
         </Button.Root>
       );
@@ -94,6 +100,7 @@ export function LibraryScreen({ onBack, initialTab }: { onBack: () => void; init
             Remove from iPod
           </Button.Root>
         )}
+        onFix={setFixing}
         onBack={onBack}
         onMessage={setMessage}
         actionBar={({ tracks, clear }) => (
@@ -130,6 +137,9 @@ export function LibraryScreen({ onBack, initialTab }: { onBack: () => void; init
           </ActionBar>
         )}
       />
+      {fixing && (
+        <FixSheet album={fixing} side="ipod" onClose={() => setFixing(null)} onDone={setMessage} />
+      )}
       {opened && (
         <TagEditorSheet
           mode={opened.mode}

@@ -6,6 +6,7 @@ import { addAlbum, openFolderChoice, scanIpod, toggleSelected, useApp } from "..
 import type { Album, TrackInfo } from "../../lib/types";
 import { ActionBar } from "../library/ActionBar";
 import { Browser, type BrowserTab } from "../library/Browser";
+import { FixSheet } from "../library/FixSheet";
 import { TagEditorSheet } from "../library/TagEditorSheet";
 import { Button } from "../ui/Button";
 import { ConfirmSheet } from "../ui/ConfirmSheet";
@@ -28,11 +29,18 @@ export function SyncScreen({ onBack }: { onBack: () => void }) {
   const { source, ipod, device, selected, sourceScan, settings, options } = useApp();
   const [syncing, setSyncing] = React.useState<string[] | null>(null);
   const [removing, setRemoving] = React.useState<Album | null>(null);
+  const [fixing, setFixing] = React.useState<Album | null>(null);
   const [merging, setMerging] = React.useState<{ tracks: TrackInfo[]; clear: () => void } | null>(
     null,
   );
   const [message, setMessage] = React.useState<string | null>(null);
-  const albums = source?.albums ?? [];
+  // An album that is on the iPod is judged by its copy there: that is what the iPod plays, and what
+  // a fix changes. The music folder's own files keep their tags.
+  const albums = (source?.albums ?? []).map((a) => {
+    const copy =
+      a.status === "onIpod" ? ipod?.albums.find((i) => i.folder === a.ipodFolder) : undefined;
+    return copy ? { ...a, issues: copy.issues, order: copy.order } : a;
+  });
   const chosen = albums.filter((a) => selected.includes(a.id));
   const pending = Object.keys(options.tagEdits).length;
   // The songs a sync would add: the picked ones, else everything not on the iPod yet.
@@ -42,6 +50,11 @@ export function SyncScreen({ onBack }: { onBack: () => void }) {
 
   function ipodAlbum(album: Album) {
     return ipod?.albums.find((a) => a.folder === album.ipodFolder);
+  }
+
+  /** What Fix works on: the copy on the iPod when the album is there, else the album itself. */
+  function fixTarget(album: Album): Album {
+    return (album.status === "onIpod" && ipodAlbum(album)) || album;
   }
 
   /** Songs of an album that are not on the iPod yet, when part of it is there already. */
@@ -126,13 +139,13 @@ export function SyncScreen({ onBack }: { onBack: () => void }) {
         statusOptions={statusOptions}
         busy={syncing !== null}
         empty={empty}
-        rowAction={(album, open) => (
+        rowAction={(album) => (
           <>
             {hasWarning(album) && (
               <Button.Root
                 size="compact"
                 className="h-8 min-w-16 px-3.5 text-[12px]"
-                onClick={open}
+                onClick={() => setFixing(album)}
               >
                 Fix
               </Button.Root>
@@ -150,6 +163,17 @@ export function SyncScreen({ onBack }: { onBack: () => void }) {
             {album.status !== "onIpod" && addButton(album, true, picked)}
           </>
         )}
+        detailAlbum={(album) => {
+          const copy = album.status === "onIpod" ? ipodAlbum(album) : undefined;
+          return copy
+            ? {
+                album: copy,
+                side: "ipod",
+                note: "These are the songs on your iPod, as the iPod sees them.",
+              }
+            : null;
+        }}
+        onFix={setFixing}
         onBack={onBack}
         onMessage={setMessage}
         actionBar={({ tracks, clear }) => (
@@ -185,6 +209,14 @@ export function SyncScreen({ onBack }: { onBack: () => void }) {
           </ActionBar>
         )}
       />
+      {fixing && (
+        <FixSheet
+          album={fixTarget(fixing)}
+          side={fixing.status === "onIpod" && ipodAlbum(fixing) ? "ipod" : "source"}
+          onClose={() => setFixing(null)}
+          onDone={setMessage}
+        />
+      )}
       {syncing && <SyncSheet albumIds={syncing} onClose={() => setSyncing(null)} />}
       {merging && (
         <TagEditorSheet

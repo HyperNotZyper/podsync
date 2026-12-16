@@ -52,6 +52,10 @@ interface BrowserProps {
   /** The bar at the bottom; gets the songs ticked in the Songs view. */
   actionBar: (songs: { tracks: TrackInfo[]; clear: () => void }) => React.ReactNode;
   banner?: React.ReactNode;
+  /** Opens the Fix dialog for an album. */
+  onFix: (album: Album) => void;
+  /** An album whose details show something else: the iPod copy of a song-by-song match. */
+  detailAlbum?: (album: Album) => { album: Album; side: "source" | "ipod"; note: string } | null;
   onBack: () => void;
   onMessage: (message: string) => void;
 }
@@ -72,6 +76,7 @@ export function Browser(props: BrowserProps) {
   const tab = tabs.find((t) => t.id === filters.tab) ?? tabs[0];
   const visible = filterAlbums(albums, filters, tab?.test ?? (() => true), statusOptions);
   const openAlbum = open ? albums.find((a) => a.id === open.id) : undefined;
+  const view = openAlbum ? props.detailAlbum?.(openAlbum) : null;
 
   function change(patch: Partial<Filters>) {
     setFilters((f) => ({ ...f, ...patch }));
@@ -206,9 +211,11 @@ export function Browser(props: BrowserProps) {
         <Sheet large label={openAlbum.title} origin={open.origin} onDismiss={() => setOpen(null)}>
           <AlbumDetails
             key={openAlbum.id}
-            album={openAlbum}
-            side={side}
+            album={view?.album ?? openAlbum}
+            side={view?.side ?? side}
+            note={view?.note}
             actions={(chosen) => props.detailActions(openAlbum, chosen)}
+            onFix={() => props.onFix(openAlbum)}
             onMessage={props.onMessage}
           />
         </Sheet>

@@ -17,10 +17,14 @@ interface AlbumDetailsProps {
   side: "source" | "ipod";
   /** The buttons at the top; a function gets the songs ticked in the list. */
   actions: React.ReactNode | ((chosen: string[]) => React.ReactNode);
+  /** Opens the Fix dialog. */
+  onFix?: () => void;
+  /** Says what the details show when it is not the album itself ("the copy on the iPod"). */
+  note?: string;
   onMessage: (message: string) => void;
 }
 
-export function AlbumDetails({ album, side, actions, onMessage }: AlbumDetailsProps) {
+export function AlbumDetails({ album, side, actions, onFix, note, onMessage }: AlbumDetailsProps) {
   const titleId = React.useId();
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const [editor, setEditor] = React.useState<"edit" | "merge" | null>(null);
@@ -57,8 +61,19 @@ export function AlbumDetails({ album, side, actions, onMessage }: AlbumDetailsPr
       <div className="detail-content">
         <CoverPanel album={album} side={side} />
         <div className="min-w-0">
+          {note && (
+            <p className="mb-2 text-[12.5px] text-body">
+              <span aria-hidden="true">ℹ </span>
+              {note}
+            </p>
+          )}
           <IssueList album={album} />
           <div className="mb-3 flex flex-wrap items-center gap-2">
+            {onFix && album.issues.some((i) => i.severity === "warning") && (
+              <Button.Root size="compact" intent="primary" onClick={onFix}>
+                Fix…
+              </Button.Root>
+            )}
             <Button.Root size="compact" onClick={() => setEditor("edit")}>
               Edit tags{chosen.length ? ` (${chosen.length})` : ""}…
             </Button.Root>
