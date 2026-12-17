@@ -24,4 +24,4 @@ notify = "9"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.19"
-zbus = "5"
+zbus = "6"

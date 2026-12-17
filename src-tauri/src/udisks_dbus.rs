@@ -6,33 +6,42 @@
 use podsync_core::udisks::{BlockInfo, DriveInfo, Udisks, UdisksError};
 use std::collections::HashMap;
 use std::path::PathBuf;
-use zbus::blocking::{Connection, Proxy};
-use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
+use zbus::{Connection, OwnedObjectPath, OwnedVariant, Proxy, Variant};
 
 const SERVICE: &str = "org.freedesktop.UDisks2";
 const ROOT: &str = "/org/freedesktop/UDisks2";
 
-type Properties = HashMap<String, OwnedValue>;
+type Properties = HashMap<String, OwnedVariant>;
 type Objects = HashMap<OwnedObjectPath, HashMap<String, Properties>>;
 
 pub struct ZbusUdisks;
 
+/// Sorts a D-Bus error into the kinds the UI knows. Errors that are not a plain method error
+/// (zbus 6 reports the standard D-Bus ones separately) are matched on their text.
 fn convert(error: zbus::Error) -> UdisksError {
-    if let zbus::Error::MethodError(name, description, _) = &error {
-        let detail = description.clone().unwrap_or_else(|| name.to_string());
-        let name = name.as_str();
-        if name.ends_with("Error.DeviceBusy") {
-            return UdisksError::Busy(detail);
-        }
-        if name.contains("NotAuthorized") {
-            return UdisksError::NotAuthorized(detail);
-        }
-        if name.ends_with("Error.ServiceUnknown") || name.contains("NameHasNoOwner") {
-            return UdisksError::Unavailable(detail);
-        }
+    let (name, detail) = match &error {
+        zbus::Error::MethodError(name, description, _) => (
+            name.as_str().to_string(),
+            description.clone().unwrap_or_else(|| name.to_string()),
+        ),
+        other => (format!("{other:?}"), other.to_string()),
+    };
+    if name.ends_with("Error.DeviceBusy") || name.contains("DeviceBusy") {
+        return UdisksError::Busy(detail);
+    }
+    if name.contains("NotAuthorized") {
+        return UdisksError::NotAuthorized(detail);
+    }
+    if name.ends_with("Error.ServiceUnknown")
+        || name.contains("ServiceUnknown")
+        || name.contains("NameHasNoOwner")
+    {
+        return UdisksError::Unavailable(detail);
+    }
+    if matches!(error, zbus::Error::MethodError(..)) {
         return UdisksError::Other(detail);
     }
-    UdisksError::Unavailable(error.to_string())
+    UdisksError::Unavailable(detail)
 }
 
 fn string(props: &Properties, key: &str) -> String {
@@ -43,39 +52,45 @@ fn string(props: &Properties, key: &str) -> String {
 }
 
 /// A NUL-terminated byte string (`ay`), as UDisks2 sends paths.
-fn bytes(value: &OwnedValue) -> Option<String> {
+fn bytes(value: &OwnedVariant) -> Option<String> {
     let raw = Vec::<u8>::try_from(value.clone()).ok()?;
     Some(String::from_utf8_lossy(raw.split(|b| *b == 0).next().unwrap_or(&[])).into_owned())
 }
 
 fn objects() -> Result<Objects, UdisksError> {
-    let connection = Connection::system().map_err(convert)?;
-    let proxy = Proxy::new(
-        &connection,
-        SERVICE,
-        ROOT,
-        "org.freedesktop.DBus.ObjectManager",
-    )
-    .map_err(convert)?;
-    proxy.call("GetManagedObjects", &()).map_err(convert)
+    zbus::block_on(async {
+        let connection = Connection::system().await?;
+        let proxy = Proxy::new(
+            &connection,
+            SERVICE,
+            ROOT,
+            "org.freedesktop.DBus.ObjectManager",
+        )
+        .await?;
+        proxy
+            .call::<_, _, Objects>("GetManagedObjects", &())
+            .await
+    })
+    .map_err(convert)
 }
 
-fn options() -> HashMap<&'static str, Value<'static>> {
-    HashMap::from([("auth.no_user_interaction", Value::from(true))])
+fn options() -> HashMap<&'static str, Variant<'static>> {
+    HashMap::from([("auth.no_user_interaction", Variant::from(true))])
 }
 
 fn call_on(path: &str, interface: &str, method: &str) -> Result<(), UdisksError> {
-    let connection = Connection::system().map_err(convert)?;
-    let proxy = Proxy::new(
-        &connection,
-        SERVICE,
-        path.to_string(),
-        interface.to_string(),
-    )
-    .map_err(convert)?;
-    proxy
-        .call::<_, _, ()>(method, &(options(),))
-        .map_err(convert)
+    zbus::block_on(async {
+        let connection = Connection::system().await?;
+        let proxy = Proxy::new(
+            &connection,
+            SERVICE,
+            path.to_string(),
+            interface.to_string(),
+        )
+        .await?;
+        proxy.call::<_, _, ()>(method, &(options(),)).await
+    })
+    .map_err(convert)
 }
 
 impl Udisks for ZbusUdisks {
@@ -135,18 +150,21 @@ impl Udisks for ZbusUdisks {
     }
 
     fn mount(&self, block: &str) -> Result<PathBuf, UdisksError> {
-        let connection = Connection::system().map_err(convert)?;
-        let proxy = Proxy::new(
-            &connection,
-            SERVICE,
-            block.to_string(),
-            "org.freedesktop.UDisks2.Filesystem",
-        )
-        .map_err(convert)?;
-        proxy
-            .call::<_, _, String>("Mount", &(options(),))
-            .map(PathBuf::from)
-            .map_err(convert)
+        zbus::block_on(async {
+            let connection = Connection::system().await?;
+            let proxy = Proxy::new(
+                &connection,
+                SERVICE,
+                block.to_string(),
+                "org.freedesktop.UDisks2.Filesystem",
+            )
+            .await?;
+            proxy
+                .call::<_, _, String>("Mount", &(options(),))
+                .await
+        })
+        .map(PathBuf::from)
+        .map_err(convert)
     }
 
     fn unmount(&self, block: &str) -> Result<(), UdisksError> {
