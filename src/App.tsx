@@ -13,15 +13,13 @@ import { SyncSheet } from "./components/sync/SyncSheet";
 import { Sheet } from "./components/ui/Sheet";
 import { SyncLog } from "./components/ui/SyncLog";
 import { TaskSheet } from "./components/ui/TaskSheet";
+import { useAppVersion } from "./hooks/useAppVersion";
 import { cn } from "./lib/cn";
 import { appendSessionLog, startSessionLog } from "./lib/sessionLog";
 import { closeSyncRequest, startApp, useApp } from "./lib/store";
-import { VERSION } from "./lib/version";
 import "./App.css";
 
 export type ScreenName = "home" | "sync" | "library" | "device" | "covers";
-
-export { VERSION };
 
 interface AppProps {
   initialScreen?: ScreenName;
@@ -34,14 +32,18 @@ export default function App({ initialScreen = "home", autoStart = true }: AppPro
   const [libraryIssues, setLibraryIssues] = React.useState(false);
   const [about, setAbout] = React.useState(false);
   const reducedMotion = useReducedMotion();
+  const version = useAppVersion();
   const { folderChoice, choosingDevice, syncRequest, settings } = useApp();
 
   React.useEffect(() => {
     if (!autoStart) return;
     startSessionLog();
-    appendSessionLog(`PodSync ${VERSION} started.`);
     void startApp();
   }, [autoStart]);
+
+  React.useEffect(() => {
+    if (autoStart && version) appendSessionLog(`PodSync ${version} started.`);
+  }, [autoStart, version]);
 
   function open(next: ScreenName) {
     setLibraryIssues(false);
@@ -105,7 +107,9 @@ export default function App({ initialScreen = "home", autoStart = true }: AppPro
       </div>
       <footer className="app-footer">
         <SyncLog />
-        <span className="justify-self-center text-body">PodSync {VERSION}</span>
+        <span className="justify-self-center text-body">
+          {version ? `PodSync ${version}` : "PodSync"}
+        </span>
         <button
           type="button"
           className="footer-link justify-self-end"

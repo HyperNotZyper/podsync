@@ -1,6 +1,6 @@
 import { screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { VERSION } from "../src/lib/version";
+import { DEMO_VERSION } from "../src/dev/demoBackend";
 import { renderApp } from "./render";
 
 describe("Home", () => {
@@ -13,7 +13,7 @@ describe("Home", () => {
     expect(screen.getByText("Storage, health checks and safe eject.")).toBeInTheDocument();
 
     const footer = screen.getByRole("contentinfo");
-    expect(within(footer).getByText(`PodSync ${VERSION}`)).toBeInTheDocument();
+    expect(await within(footer).findByText(`PodSync ${DEMO_VERSION}`)).toBeInTheDocument();
     expect(within(footer).getByRole("button", { name: /Sync Log/ })).toBeInTheDocument();
     expect(within(footer).getByRole("button", { name: /About/ })).toBeInTheDocument();
   });
@@ -42,7 +42,13 @@ describe("Home", () => {
     expect(
       screen.getByText(/not affiliated with or\s+endorsed by the RepriseOS project/),
     ).toBeInTheDocument();
-    expect(screen.getByText(/written with the help of AI \(Claude\)/)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Written by AI, tested and reviewed by the maintainer\. Use at your own risk and back up\s+your iPod\./,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Licence: GPL-3\.0\. PodSync is unofficial/)).toBeInTheDocument();
+    expect(await screen.findByText(`Version ${DEMO_VERSION}`)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /RepriseOS extensions/ })).toHaveAttribute(
       "href",
       "https://github.com/RepriseOS/extensions",

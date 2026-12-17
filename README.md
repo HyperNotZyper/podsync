@@ -2,6 +2,8 @@
 
 # PodSync
 
+<!-- version -->**v1.0.0**<!-- /version -->
+
 PodSync puts music on an iPod Classic that runs RepriseOS with the **Codec** and **Folder Sync**
 extensions, plus the format extensions your music needs (see below). It copies albums from your
 music folders into `/Music/<Album>/` on the iPod, writes a cover the iPod can show, fixes tags that
@@ -112,32 +114,21 @@ before anything is copied.
 
 ## Releases and versions
 
-Downloads are on the [Releases page](https://github.com/HyperNotZyper/podsync/releases): for every
-release the `.exe` and `.msi` (Windows), `.deb`, `.rpm`, `.AppImage`, the Arch package
-`.pkg.tar.zst`, and a `SHA256SUMS` file (check with `sha256sum -c SHA256SUMS`).
+The version lives in one file, `VERSION` (`X.Y.Z`). `python3 scripts/version.py` shows it
+(`print`), checks that every file agrees (`check`, also run by CI) and changes it everywhere
+(`set X.Y.Z`, `bump patch|minor|major`): `package.json`, both `Cargo.toml` files, `Cargo.lock`,
+`tauri.conf.json` (the deb, rpm, AppImage and Windows installers take their name from it), the
+PKGBUILD and the version line under the title of this README. The app shows the version from its
+own metadata.
 
-Releases are automatic. On every push to `main` the `release.yml` workflow reads the commit messages
-since the last tag ([Conventional Commits](https://www.conventionalcommits.org/)) and picks the
-next version:
-
-| Commit | Version | Example |
-| --- | --- | --- |
-| `fix: ...` | patch (0.1.0 → 0.1.1) | `fix: skip files Folder Sync cannot read` |
-| `feat: ...` | minor (0.1.1 → 0.2.0) | `feat(sync): sync several music folders` |
-| `feat!: ...`, `fix!: ...`, or a `BREAKING CHANGE: ...` line in the message | major (0.2.0 → 1.0.0) | `feat!: new settings file` |
-| `docs:`, `chore:`, `ci:`, `test:`, `refactor:`, or no prefix | no release | `docs: update the README` |
-
-If only commits from the last row came in since the tag, the workflow stops without doing anything.
-The very first release is `v0.1.0`. The workflow runs the tests, builds on Linux and Windows and in an
-Arch container, and only when everything has succeeded does it write the version into
-`package.json`, both `Cargo.toml` files, `Cargo.lock`, `tauri.conf.json` and the PKGBUILD, commit that
-as `chore(release): vX.Y.Z [skip ci]`, push the tag and create the GitHub Release with release notes
-(grouped by `feat` and `fix`) and all files.
-
-To run it by hand: Actions → Release → *Run workflow*. With *dry run* on (the default) it only shows
-which version would come out; *bump* forces patch, minor or major. Automatic releases on a push are
-only on when the repository variable `RELEASES_ENABLED` is `true` (Settings → Secrets and variables →
-Actions → Variables). No secret of your own is needed.
+The `release.yml` workflow builds the version in `VERSION`: for a push to `main` that changes
+`VERSION`, or by hand (Actions → Release → *Run workflow*, with *bump* `none`, `patch`, `minor` or
+`major` and *dry run*, on by default). It stops with a message when `scripts/version.py check`
+fails, the tag `vX.Y.Z` exists, the version is not higher than the newest tag, or `CHANGELOG.md` has
+no `## [X.Y.Z]` section. A real release (tag, GitHub Release with the files, `SHA256SUMS` and the
+CHANGELOG section as notes) only happens when the repository variable `RELEASES_ENABLED` is `true`
+(Settings → Secrets and variables → Actions → Variables) **and** *dry run* is off. Otherwise the
+files are only built and kept as workflow artifacts.
 
 ## Using it
 

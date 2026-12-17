@@ -8,7 +8,6 @@ import type {
   SyncReport,
   TagOutcome,
 } from "../lib/types";
-import { VERSION } from "../lib/version";
 import { demoChecks, demoDevice, ipodLibrary, sourceLibrary } from "./fixtures";
 
 export interface MockOptions {
@@ -27,6 +26,9 @@ const coverDataUrl =
   encodeURIComponent(
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="#ffb35c"/><stop offset="1" stop-color="#7a2cc4"/></linearGradient></defs><rect width="10" height="10" fill="url(#g)"/></svg>',
   );
+
+/** The mock's app version; the real one comes from the app's own metadata. */
+export const DEMO_VERSION = "1.0.0";
 
 export function createMockBackend(options: MockOptions = {}): Mock {
   const listeners = new Map<string, Set<(payload: unknown) => void>>();
@@ -95,7 +97,7 @@ export function createMockBackend(options: MockOptions = {}): Mock {
     log_line: (a) => mock.emit("log", { line: `[demo] ${String(a.message)}` }),
     open_log_folder: () => undefined,
     about: () => ({
-      version: VERSION,
+      version: DEMO_VERSION,
       license: "GNU GENERAL PUBLIC LICENSE\nVersion 3",
       logFile: "~/.local/share/podsync/logs/podsync-demo.log",
     }),

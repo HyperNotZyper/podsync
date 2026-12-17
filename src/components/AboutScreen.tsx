@@ -2,7 +2,6 @@ import React from "react";
 import appIcon from "../assets/appicon.svg";
 import { backend, backendAvailable, errorText } from "../lib/backend";
 import type { AboutInfo } from "../lib/types";
-import { VERSION } from "../lib/version";
 import { Button } from "./ui/Button";
 import { ExternalLink } from "./ui/ExternalLink";
 import { Screen } from "./ui/Screen";
@@ -30,7 +29,7 @@ export function AboutScreen({ onDone }: { onDone: () => void }) {
         PodSync
       </Screen.Title>
       <Screen.Description className="mt-1 text-[13px]">
-        {info ? `Version ${info.version}` : (error ?? `Version ${VERSION}`)}
+        {info ? `Version ${info.version}` : (error ?? "Version …")}
       </Screen.Description>
       <div className="mx-auto mt-5 max-w-100 space-y-3 text-[13px] leading-6 text-body">
         <p>Puts music on an iPod Classic running RepriseOS with Folder Sync.</p>
@@ -52,8 +51,12 @@ export function AboutScreen({ onDone }: { onDone: () => void }) {
           .
         </p>
         <p>
-          PodSync was written with the help of AI (Claude) and tested on real hardware. Back up your
-          iPod’s Music folder before syncing.
+          Written by AI, tested and reviewed by the maintainer. Use at your own risk and back up
+          your iPod.
+        </p>
+        <p>
+          Licence: GPL-3.0. PodSync is unofficial: not affiliated with or endorsed by Apple,
+          RepriseOS or Anthropic.
         </p>
         {info && <p className="break-all text-[12px]">Today’s log: {info.logFile}</p>}
       </div>

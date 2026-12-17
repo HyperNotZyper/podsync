@@ -1,6 +1,6 @@
 [package]
 name = "podsync"
-version = "0.1.0"
+version = "1.0.0"
 license = "GPL-3.0-only"
 description = "Put music on an iPod Classic running RepriseOS with Folder Sync"
 edition = "2021"

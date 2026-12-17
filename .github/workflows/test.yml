@@ -1,9 +1,8 @@
 name: Tests
 
-# main is tested inside release.yml (which calls this file), so a push to main is not run twice.
+# Every push and pull request. release.yml also calls this file before it builds.
 on:
   push:
-    branches-ignore: [main]
   pull_request:
   workflow_call:
 
@@ -11,6 +10,17 @@ permissions:
   contents: read
 
 jobs:
+  version:
+    name: One version everywhere
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Every file follows VERSION
+        run: python scripts/version.py check
+
   test:
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}

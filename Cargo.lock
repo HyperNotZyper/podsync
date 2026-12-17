@@ -2686,7 +2686,7 @@ dependencies = [
 
 [[package]]
 name = "podsync"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "base64 0.22.1",
  "gtk",
@@ -2703,7 +2703,7 @@ dependencies = [
 
 [[package]]
 name = "podsync-core"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "flacenc",
  "image",

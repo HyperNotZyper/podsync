@@ -9,7 +9,7 @@
 # Inside a checkout (this file in packaging/arch/ of a tree with src-tauri/) the checkout itself is
 # the source. Anywhere else the tag archive of $url is downloaded.
 pkgname=podsync
-pkgver=0.1.0
+pkgver=1.0.0
 pkgrel=1
 pkgdesc='Put music on an iPod Classic running RepriseOS with Folder Sync'
 arch=('x86_64' 'aarch64')
