@@ -1,5 +1,6 @@
 import React from "react";
 import { backend, errorText } from "../../lib/backend";
+import { EXTERNAL_URLS } from "../../lib/externalUrls";
 import { appendSessionLog } from "../../lib/sessionLog";
 import { scanIpod, useApp } from "../../lib/store";
 import type { Check, CheckFix, SyncProgress } from "../../lib/types";
@@ -131,7 +132,7 @@ export function DeviceChecks({
                 </div>
                 {check.id === "extensions" && check.status === "warning" && (
                   <ExternalLink
-                    href="https://github.com/RepriseOS/installer/releases"
+                    href={EXTERNAL_URLS.installerReleases}
                     className="shrink-0 text-[12px] text-focus"
                   >
                     Get the RepriseOS Installer

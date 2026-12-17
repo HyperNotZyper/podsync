@@ -1,5 +1,6 @@
 import React from "react";
 import { backend, errorText } from "../../lib/backend";
+import { EXTERNAL_URLS } from "../../lib/externalUrls";
 import { plural } from "../../lib/format";
 import { useApp } from "../../lib/store";
 import type { ExtensionStatus } from "../../lib/types";
@@ -107,7 +108,7 @@ export function ExtensionsPanel() {
       )}
       <p className="mt-2 px-2 text-[12px] text-body">
         PodSync installs nothing. Get missing extensions from{" "}
-        <ExternalLink href="https://repriseos.com">repriseos.com</ExternalLink> and install them
+        <ExternalLink href={EXTERNAL_URLS.repriseos}>repriseos.com</ExternalLink> and install them
         with the RepriseOS Installer.
       </p>
     </div>

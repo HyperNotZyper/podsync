@@ -68,3 +68,5 @@ The first release. Everything below was added since the first prototype (v0.1.0)
 ### Project
 - One source for the version (`VERSION`, `scripts/version.py`); a release workflow with a dry run;
   README, About window, `CONTRIBUTING.md`.
+- Links in the app (repriseos.com, the RepriseOS Installer, PodSync on GitHub) now open in your
+  default browser; if that fails, the address is shown with a Copy button.

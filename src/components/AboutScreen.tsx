@@ -1,6 +1,7 @@
 import React from "react";
 import appIcon from "../../assets/logo.svg";
 import { backend, backendAvailable, errorText } from "../lib/backend";
+import { EXTERNAL_URLS } from "../lib/externalUrls";
 import type { AboutInfo } from "../lib/types";
 import { Button } from "./ui/Button";
 import { ExternalLink } from "./ui/ExternalLink";
@@ -40,19 +41,19 @@ export function AboutScreen({ onDone }: { onDone: () => void }) {
         </p>
         <p>
           The UI style comes from the{" "}
-          <ExternalLink href="https://github.com/RepriseOS/installer">
-            RepriseOS Installer
-          </ExternalLink>
-          , which PodSync also reuses parts of the code of. Like it, PodSync is free software under
-          the GNU General Public License v3.0. See also the{" "}
-          <ExternalLink href="https://github.com/RepriseOS/extensions">
-            RepriseOS extensions
-          </ExternalLink>
-          .
+          <ExternalLink href={EXTERNAL_URLS.installer}>RepriseOS Installer</ExternalLink>, which
+          PodSync also reuses parts of the code of. Like it, PodSync is free software under the GNU
+          General Public License v3.0. See also the{" "}
+          <ExternalLink href={EXTERNAL_URLS.extensions}>RepriseOS extensions</ExternalLink>.
         </p>
         <p>
           Written by AI, tested and reviewed by the maintainer. Use at your own risk and back up
           your iPod.
+        </p>
+        <p>
+          Source code and bug reports:{" "}
+          <ExternalLink href={EXTERNAL_URLS.podsync}>github.com/HyperNotZyper/podsync</ExternalLink>
+          .
         </p>
         <p>
           Licence: GPL-3.0. PodSync is unofficial: not affiliated with or endorsed by Apple,

@@ -11,7 +11,32 @@
     "dialog:allow-confirm",
     {
       "identifier": "opener:allow-open-url",
-      "allow": [{ "url": "https://github.com/*" }]
+      "allow": [
+        {
+          "url": "https://repriseos.com"
+        },
+        {
+          "url": "https://repriseos.com/*"
+        },
+        {
+          "url": "https://github.com/RepriseOS/installer"
+        },
+        {
+          "url": "https://github.com/RepriseOS/installer/*"
+        },
+        {
+          "url": "https://github.com/RepriseOS/extensions"
+        },
+        {
+          "url": "https://github.com/RepriseOS/extensions/*"
+        },
+        {
+          "url": "https://github.com/HyperNotZyper/podsync"
+        },
+        {
+          "url": "https://github.com/HyperNotZyper/podsync/*"
+        }
+      ]
     }
   ]
 }
