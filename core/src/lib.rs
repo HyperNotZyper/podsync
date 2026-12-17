@@ -16,6 +16,7 @@ pub mod discover;
 pub mod extensions;
 pub mod fixes;
 pub mod fixplan;
+pub mod folderlog;
 pub mod library;
 pub mod log;
 pub mod lowerq;
