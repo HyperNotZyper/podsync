@@ -147,8 +147,14 @@ Actions → Variables). No secret of your own is needed.
   removes the file being written.
 - **Library**: what is on the iPod. Edit tags, merge a split album into one, choose another
   cover or remove an album. Every tag change is backed up first and can be undone.
+- **Fix all** (Library, Issues tab): one combined preview for every album with a warning, one
+  choice for songs the iPod cannot play (*Make it playable* or *Save battery*; never *Remove*) and
+  one confirmation. Albums that need your input are listed apart. Albums are fixed one at a time;
+  one that fails does not stop the rest, Cancel stops after the album in hand, and **Undo all**
+  puts back every album that had an Undo (conversions have none: the original stays in your music
+  folder).
 - **Device**: storage and health checks with a fix for each problem, and **Eject safely**.
-  **Last Folder Sync run** reads `Reprise/FolderSync.log` (read-only) and lists the covers the iPod
+  The extension rows say how many songs need each extension *on this iPod* and *in your music folder*, never one mixed number. **Last Folder Sync run** reads `Reprise/FolderSync.log` (read-only) and lists the covers the iPod
   rejected, each with a **Fix cover** button.
 - **Cover Check** (from the Device screen): reads every album's cover without changing anything.
   Each album is *OK*, *Needs fix*, *Rejected by iPod* (named in the Folder Sync log), *Marked as

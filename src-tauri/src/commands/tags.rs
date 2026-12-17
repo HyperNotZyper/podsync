@@ -91,6 +91,35 @@ pub fn list_tag_backups(app: AppHandle) -> Vec<TagBackup> {
     tags::list_backups(&app.state::<AppState>().paths.tag_backups_dir())
 }
 
+/// Puts one change back and tidies what PodSync remembers about it.
+fn undo_one(app: &AppHandle, id: &str) -> Result<TagBackup, String> {
+    let state = app.state::<AppState>();
+    let backup = tags::undo(&state.paths.tag_backups_dir(), id)?;
+    let mut cache = lock(&state.cache)?;
+    for e in &backup.entries {
+        cache.forget(&e.path);
+    }
+    if !backup.files.is_empty() {
+        let file = state.paths.cover_state_file();
+        let mut covers = podsync_core::coverstate::CoverState::load(&file);
+        for f in &backup.files {
+            if let Some(folder) = f.path.parent().and_then(|d| d.file_name()) {
+                covers.undone(&folder.to_string_lossy());
+            }
+        }
+        let _ = covers.save(&file);
+    }
+    log(
+        app,
+        format!(
+            "Undid \"{}\" for {} files.",
+            backup.description,
+            backup.entries.len() + backup.files.len()
+        ),
+    );
+    Ok(backup)
+}
+
 #[tauri::command]
 pub async fn undo_tags(app: AppHandle, id: String) -> Result<TagBackup, String> {
     blocking(move || {
@@ -99,32 +128,37 @@ pub async fn undo_tags(app: AppHandle, id: String) -> Result<TagBackup, String> 
             .writing
             .try_lock()
             .map_err(|_| "Another task is still running.")?;
-        let backup = tags::undo(&state.paths.tag_backups_dir(), &id)?;
-        let mut cache = lock(&state.cache)?;
-        for e in &backup.entries {
-            cache.forget(&e.path);
-        }
-        if !backup.files.is_empty() {
-            let file = state.paths.cover_state_file();
-            let mut covers = podsync_core::coverstate::CoverState::load(&file);
-            for f in &backup.files {
-                if let Some(folder) = f.path.parent().and_then(|d| d.file_name()) {
-                    covers.undone(&folder.to_string_lossy());
-                }
-            }
-            let _ = covers.save(&file);
-        }
-        log(
-            &app,
-            format!(
-                "Undid \"{}\" for {} files.",
-                backup.description,
-                backup.entries.len() + backup.files.len()
-            ),
-        );
-        Ok(backup)
+        undo_one(&app, &id)
     })
     .await
+}
+
+/// "Undo all" of a Fix all batch: every backup, newest first. One that cannot be undone is
+/// reported and the rest still are.
+#[tauri::command]
+pub async fn undo_many(app: AppHandle, ids: Vec<String>) -> Result<UndoMany, String> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let _writing = state
+            .writing
+            .try_lock()
+            .map_err(|_| "Another task is still running.")?;
+        let mut out = UndoMany::default();
+        for id in ids.iter().rev() {
+            match undo_one(&app, id) {
+                Ok(_) => out.undone += 1,
+                Err(e) => out.errors.push(format!("{id}: {e}")),
+            }
+        }
+        Ok(out)
+    })
+    .await
+}
+
+#[derive(Debug, Default, serde::Serialize)]
+pub struct UndoMany {
+    pub undone: usize,
+    pub errors: Vec<String>,
 }
 
 /// For files on one side, the same songs on the other side ("ipod" or "source").

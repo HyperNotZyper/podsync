@@ -42,7 +42,11 @@ fn the_environment_variable_hides_extensions_from_detection_only() {
         .find(|c| c.id == "extensions")
         .unwrap();
     assert_eq!(check.status, CheckStatus::Warning);
-    assert!(check.summary.contains("FLAC (1 song on this iPod)"), "{}", check.summary);
+    assert!(
+        check.summary.contains("FLAC (1 song on this iPod)"),
+        "{}",
+        check.summary
+    );
 
     assert_eq!(snapshot(&root), before, "the iPod is untouched");
     assert!(root.join("Reprise/Extensions/flac.rvx").exists());

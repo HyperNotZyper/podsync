@@ -203,6 +203,15 @@ export function createMockBackend(options: MockOptions = {}): Mock {
       return report;
     },
     cancel_sync: () => undefined,
+    plan_fix_all: () => ({
+      albums: [],
+      needsInput: [],
+      asksPlayable: false,
+      withUndo: 0,
+      withoutUndo: 0,
+      summary: "Nothing can be fixed without your input.",
+    }),
+    undo_many: () => ({ undone: 0, errors: [] }),
     folder_sync_log: () => ({
       found: false,
       result: null,

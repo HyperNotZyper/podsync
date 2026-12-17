@@ -15,6 +15,7 @@ pub mod coverstate;
 pub mod device;
 pub mod discover;
 pub mod extensions;
+pub mod fixall;
 pub mod fixes;
 pub mod fixplan;
 pub mod folderlog;

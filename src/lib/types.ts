@@ -562,3 +562,52 @@ export interface CoverReport {
   backup: TagBackup | null;
   written: [string, CoverProfile][];
 }
+
+export type Playable = "makePlayable" | "saveBattery";
+
+export interface BatchItem {
+  problem: string;
+  option: string;
+  label: string;
+  preview: string[];
+  undo: boolean;
+}
+
+export interface BatchAlbum {
+  albumId: string;
+  title: string;
+  items: BatchItem[];
+}
+
+export interface NeedsInput {
+  albumId: string;
+  title: string;
+  reasons: string[];
+}
+
+/** What Fix all would do, for every album with a warning. */
+export interface BatchPlan {
+  albums: BatchAlbum[];
+  needsInput: NeedsInput[];
+  asksPlayable: boolean;
+  withUndo: number;
+  withoutUndo: number;
+  summary: string;
+}
+
+export interface AlbumResult {
+  albumId: string;
+  title: string;
+  ok: boolean;
+  summary: string;
+  errors: string[];
+  backup: string | null;
+}
+
+export interface BatchReport {
+  subject: string;
+  results: AlbumResult[];
+  cancelled: boolean;
+  notStarted: number;
+  backups: string[];
+}

@@ -52,6 +52,8 @@ interface BrowserProps {
   /** The bar at the bottom; gets the songs ticked in the Songs view. */
   actionBar: (songs: { tracks: TrackInfo[]; clear: () => void }) => React.ReactNode;
   banner?: React.ReactNode;
+  /** Extra content for the top of the list of one tab, such as "Fix all" on Issues. */
+  tabBanner?: (tab: string) => React.ReactNode;
   /** Opens the Fix dialog for an album. */
   onFix: (album: Album) => void;
   /** An album whose details show something else: the iPod copy of a song-by-song match. */
@@ -151,6 +153,7 @@ export function Browser(props: BrowserProps) {
         />
         <div ref={list} className="min-w-0 flex-1 overflow-y-auto bg-panel px-4 pb-5 text-[13px]">
           {props.banner}
+          {props.tabBanner?.(filters.tab)}
           <ScanNotice scan={props.scan} what={props.scanWhat} />
           {filters.artist && (
             <p className="mt-3 flex items-center gap-2 text-[13px] text-body">

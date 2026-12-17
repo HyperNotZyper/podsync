@@ -3,11 +3,12 @@ import { backend, errorText } from "../../lib/backend";
 import { hasWarning, type StatusOption } from "../../lib/filters";
 import { formatBytes, plural } from "../../lib/format";
 import { scanIpod, useApp } from "../../lib/store";
-import type { Album, TrackInfo } from "../../lib/types";
+import type { Album, BatchPlan, BatchReport, TrackInfo } from "../../lib/types";
 import { Button } from "../ui/Button";
 import { ConfirmSheet } from "../ui/ConfirmSheet";
 import { ActionBar } from "./ActionBar";
 import { Browser, type BrowserTab } from "./Browser";
+import { FixAllResult, FixAllSheet } from "./FixAllSheet";
 import { FixSheet } from "./FixSheet";
 import { TagEditorSheet } from "./TagEditorSheet";
 
@@ -32,6 +33,24 @@ export function LibraryScreen({ onBack, initialTab }: { onBack: () => void; init
   const { ipod, device, ipodScan } = useApp();
   const [removing, setRemoving] = React.useState<Album | null>(null);
   const [fixing, setFixing] = React.useState<Album | null>(null);
+  const [fixingAll, setFixingAll] = React.useState(false);
+  const [batch, setBatch] = React.useState<BatchReport | null>(null);
+  // How many albums Fix all would fix; counted again whenever the iPod is read.
+  const [fixAllCount, setFixAllCount] = React.useState(0);
+  React.useEffect(() => {
+    if (!ipod) {
+      setFixAllCount(0);
+      return;
+    }
+    let cancelled = false;
+    backend()
+      .invoke<BatchPlan>("plan_fix_all", { playable: "makePlayable" })
+      .then((plan) => !cancelled && setFixAllCount(plan.albums.length))
+      .catch(() => !cancelled && setFixAllCount(0));
+    return () => {
+      cancelled = true;
+    };
+  }, [ipod]);
   const [opened, setOpened] = React.useState<{
     tracks: TrackInfo[];
     clear: () => void;
@@ -90,6 +109,20 @@ export function LibraryScreen({ onBack, initialTab }: { onBack: () => void; init
             </p>
           )
         }
+        tabBanner={(tab) =>
+          tab === "issues" && (
+            <div className="mt-3 flex justify-end">
+              <Button.Root
+                size="compact"
+                intent="primary"
+                disabled={fixAllCount === 0 || device?.readOnly || ipodScan.status === "scanning"}
+                onClick={() => setFixingAll(true)}
+              >
+                Fix all ({fixAllCount})
+              </Button.Root>
+            </div>
+          )
+        }
         rowAction={action}
         detailActions={(album) => (
           <Button.Root
@@ -137,6 +170,18 @@ export function LibraryScreen({ onBack, initialTab }: { onBack: () => void; init
           </ActionBar>
         )}
       />
+      {fixingAll && (
+        <FixAllSheet
+          albums={albums}
+          onFixAlbum={setFixing}
+          onClose={() => setFixingAll(false)}
+          onDone={(m, report) => {
+            setMessage(m);
+            if (report) setBatch(report);
+          }}
+        />
+      )}
+      {batch && <FixAllResult report={batch} onClose={() => setBatch(null)} onDone={setMessage} />}
       {fixing && (
         <FixSheet album={fixing} side="ipod" onClose={() => setFixing(null)} onDone={setMessage} />
       )}

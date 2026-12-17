@@ -308,12 +308,93 @@ fn music_folder_cover(
     source: Option<&podsync_core::library::Library>,
     album: &podsync_core::library::Album,
 ) -> Option<std::path::PathBuf> {
-    let same = |a: &str, b: &str| a.trim().to_lowercase() == b.trim().to_lowercase();
-    source?
-        .albums
-        .iter()
-        .find(|a| same(&a.title, &album.title) && same(&a.artist, &album.artist))
-        .and_then(|a| a.cover_file.clone())
+    podsync_core::fixall::music_folder_cover(source, album)
+}
+
+/// What "Fix all" would do for every album with a warning on the iPod. Writes nothing.
+#[tauri::command]
+pub async fn plan_fix_all(
+    app: AppHandle,
+    playable: podsync_core::fixall::Playable,
+) -> Result<podsync_core::fixall::BatchPlan, String> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let ipod = lock(&state.ipod)?.clone().ok_or("Scan the iPod first.")?;
+        let source = lock(&state.source)?.clone();
+        Ok(podsync_core::fixall::plan_fix_all(
+            &ipod,
+            source.as_ref(),
+            playable,
+        ))
+    })
+    .await
+}
+
+/// Runs "Fix all" for the albums the user saw in the preview, one at a time. `cancel_sync` stops it
+/// after the album in hand.
+#[tauri::command]
+pub async fn apply_fix_all(
+    app: AppHandle,
+    album_ids: Vec<String>,
+    playable: podsync_core::fixall::Playable,
+    on_progress: Channel<podsync_core::sync::SyncProgress>,
+) -> Result<podsync_core::fixall::BatchReport, String> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let _writing = state
+            .writing
+            .try_lock()
+            .map_err(|_| "Another task is still running.")?;
+        let lib = lock(&state.ipod)?.clone().ok_or("Scan the iPod first.")?;
+        if podsync_core::device::inspect_path(&lib.root)?.read_only {
+            return Err("The iPod is mounted read-only; PodSync cannot write to it.".into());
+        }
+        let source = lock(&state.source)?.clone();
+        state
+            .cancel
+            .store(false, std::sync::atomic::Ordering::Relaxed);
+        let report = podsync_core::fixall::apply_fix_all(
+            &lib,
+            source.as_ref(),
+            &album_ids,
+            playable,
+            &state.paths.tag_backups_dir(),
+            &state.cancel,
+            &mut |l| log(&app, l),
+            &mut |p| {
+                let _ = on_progress.send(p);
+            },
+        );
+        let mut cache = lock(&state.cache)?;
+        for r in &report.results {
+            if let Some(album) = lib.albums.iter().find(|a| a.id == r.album_id) {
+                for t in &album.tracks {
+                    cache.forget(&t.path);
+                    cache.forget(&t.path.with_extension("flac"));
+                }
+            }
+        }
+        log(
+            &app,
+            format!(
+                "Fix all: {} of {} fixed{}{}.",
+                report.succeeded(),
+                report.results.len(),
+                if report.failed() > 0 {
+                    format!(", {} failed", report.failed())
+                } else {
+                    String::new()
+                },
+                if report.cancelled {
+                    format!(", stopped ({} not started)", report.not_started)
+                } else {
+                    String::new()
+                }
+            ),
+        );
+        Ok(report)
+    })
+    .await
 }
 
 /// Carries out the fixes the user ticked for an album on the iPod. Progress goes to
