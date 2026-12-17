@@ -1,8 +1,7 @@
 # Logo and icons
 
-`logo.svg` is the single source of the PodSync icon: two round arrows (sync) around a music note, on
-the accent blue of the app (`--color-accent` in `src/App.css`). It has no letters and is drawn for
-PodSync. The other files are generated from it:
+`logo.svg` is the single source of the PodSync icon: an iPod with a screen, two sync arrows and a
+click wheel. It has no letters or text, and no metadata block. Everything else is generated from it:
 
 | File | Used for | How |
 | --- | --- | --- |
@@ -12,3 +11,13 @@ PodSync. The other files are generated from it:
 
 The About window imports `logo.svg` directly. `tauri icon` also writes Android, iOS and
 `Square*Logo.png` files; they are not used and are not copied.
+
+## Switching between the logo and the alternative
+
+`alternatives/` holds other designs, each as an SVG with a PNG preview:
+
+- `logo-sync-note.svg` / `.png`: two round sync arrows around a music note, on the app's blue.
+
+To use one: `cp assets/alternatives/logo-sync-note.svg assets/logo.svg`, then regenerate the files
+in the table above. To go back, copy the other design over `logo.svg` the same way (keep a copy of
+the design you replace in `alternatives/` first).

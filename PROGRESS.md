@@ -191,8 +191,8 @@ release workflow.
 
 ## Task 5: icon, README, English, public-ready
 
-- [x] Icon: `assets/logo.svg` is the single source (two round sync arrows around a music note, no
-      letters); `assets/logo.png` and `src-tauri/icons` are generated from it (see
+- [x] Icon: `assets/logo.svg` is the single source (an iPod with a screen, two sync arrows and a click wheel,
+      no letters; the earlier sync-arrows-and-note design is kept in `assets/alternatives/`); `assets/logo.png` and `src-tauri/icons` are generated from it (see
       `assets/README.md`). The earlier icon with an "R" and the RepriseOS logo file were removed.
 - [x] README: logo, AI note, "Made for RepriseOS" (unofficial, not affiliated, RepriseOS only),
       credits. About page has the same notice plus the AI remark (covered in tests/home.test.tsx).
