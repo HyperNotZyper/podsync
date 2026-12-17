@@ -2,6 +2,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import React from "react";
 import { AboutScreen } from "./components/AboutScreen";
 import { ChooseIpodSheet } from "./components/device/ChooseIpodSheet";
+import { CoverCheckScreen } from "./components/device/CoverCheckScreen";
 import { DeviceScreen } from "./components/device/DeviceScreen";
 import { HomeScreen } from "./components/HomeScreen";
 import { LibraryScreen } from "./components/library/LibraryScreen";
@@ -18,7 +19,7 @@ import { closeSyncRequest, startApp, useApp } from "./lib/store";
 import { VERSION } from "./lib/version";
 import "./App.css";
 
-export type ScreenName = "home" | "sync" | "library" | "device";
+export type ScreenName = "home" | "sync" | "library" | "device" | "covers";
 
 export { VERSION };
 
@@ -66,8 +67,11 @@ export default function App({ initialScreen = "home", autoStart = true }: AppPro
               setLibraryIssues(true);
               setScreen("library");
             }}
+            onOpenCoverCheck={() => setScreen("covers")}
           />
         );
+      case "covers":
+        return <CoverCheckScreen onBack={() => setScreen("device")} />;
     }
   }
 
@@ -87,7 +91,7 @@ export default function App({ initialScreen = "home", autoStart = true }: AppPro
                 "w-full shrink-0",
                 full ? "h-full" : "my-auto",
                 screen === "home" && "px-6 py-10",
-                screen === "device" && "mx-auto max-w-[52rem] px-8 py-6",
+                (screen === "device" || screen === "covers") && "mx-auto max-w-[52rem] px-8 py-6",
               )}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}

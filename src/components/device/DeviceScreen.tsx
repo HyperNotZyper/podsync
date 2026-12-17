@@ -15,14 +15,16 @@ import { DeviceCard } from "./DeviceCard";
 import { DeviceChecks } from "./DeviceChecks";
 import { EjectPanel } from "./EjectPanel";
 import { ExtensionsPanel } from "./ExtensionsPanel";
+import { FolderSyncPanel } from "./FolderSyncPanel";
 import { MountPanel } from "./MountPanel";
 
 interface DeviceScreenProps {
   onBack: () => void;
   onOpenLibraryIssues: () => void;
+  onOpenCoverCheck: () => void;
 }
 
-export function DeviceScreen({ onBack, onOpenLibraryIssues }: DeviceScreenProps) {
+export function DeviceScreen({ onBack, onOpenLibraryIssues, onOpenCoverCheck }: DeviceScreenProps) {
   const { device, devices, deviceStatus, deviceError, ipodScan, settings } = useApp();
   const headingRef = useHeadingFocus();
   const [udisks] = useUdisks(false);
@@ -76,7 +78,12 @@ export function DeviceScreen({ onBack, onOpenLibraryIssues }: DeviceScreenProps)
           <h2 className="sidebar-heading mt-7 mb-2">RepriseOS extensions</h2>
           <ExtensionsPanel />
           <h2 className="sidebar-heading mt-7 mb-1">Health checks</h2>
-          <DeviceChecks onOpenLibraryIssues={onOpenLibraryIssues} />
+          <DeviceChecks
+            onOpenLibraryIssues={onOpenLibraryIssues}
+            onOpenCoverCheck={onOpenCoverCheck}
+          />
+          <h2 className="sidebar-heading mt-7 mb-2">Last Folder Sync run</h2>
+          <FolderSyncPanel />
           <h2 className="sidebar-heading mt-7 mb-2">When an iPod is plugged in</h2>
           <div className="space-y-2 px-2 text-[13px]">
             <p className="text-body">

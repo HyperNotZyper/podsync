@@ -9,7 +9,13 @@ import { ConfirmSheet } from "../ui/ConfirmSheet";
 import { ExternalLink } from "../ui/ExternalLink";
 import { TaskProgress } from "../ui/TaskProgress";
 
-export function DeviceChecks({ onOpenLibraryIssues }: { onOpenLibraryIssues: () => void }) {
+export function DeviceChecks({
+  onOpenLibraryIssues,
+  onOpenCoverCheck,
+}: {
+  onOpenLibraryIssues: () => void;
+  onOpenCoverCheck: () => void;
+}) {
   const { device, ipod, ipodScan } = useApp();
   const [checks, setChecks] = React.useState<Check[] | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -37,6 +43,10 @@ export function DeviceChecks({ onOpenLibraryIssues }: { onOpenLibraryIssues: () 
     if (!root || !fix) return;
     if (fix.action === "open-library-issues") {
       onOpenLibraryIssues();
+      return;
+    }
+    if (fix.action === "open-cover-check") {
+      onOpenCoverCheck();
       return;
     }
     setRunning(check.id);
@@ -74,7 +84,9 @@ export function DeviceChecks({ onOpenLibraryIssues }: { onOpenLibraryIssues: () 
         disabled={running !== null || ipodScan.status === "scanning" || device?.readOnly}
         onClick={() => (fix.confirm ? setConfirm({ check, fix }) : void runFix(check, fix))}
       >
-        {fix.label === "Fix in Library" || named ? fix.label : "Fix"}
+        {fix.label === "Fix in Library" || fix.action === "open-cover-check" || named
+          ? fix.label
+          : "Fix"}
       </Button.Root>
     );
   }

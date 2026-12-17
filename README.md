@@ -148,6 +148,16 @@ Actions → Variables). No secret of your own is needed.
 - **Library**: what is on the iPod. Edit tags, merge a split album into one, choose another
   cover or remove an album. Every tag change is backed up first and can be undone.
 - **Device**: storage and health checks with a fix for each problem, and **Eject safely**.
+  **Last Folder Sync run** reads `Reprise/FolderSync.log` (read-only) and lists the covers the iPod
+  rejected, each with a **Fix cover** button.
+- **Cover Check** (from the Device screen): reads every album's cover without changing anything.
+  Each album is *OK*, *Needs fix*, *Rejected by iPod* (named in the Folder Sync log), *Marked as
+  wrong* (you pressed **Looks wrong on the iPod**; kept only on this computer), *No cover file* or
+  *Unreadable*. **Fix** makes a new 320×320 cover from the original picture (profile A, or profile
+  B with optimized tables when A was already tried), after a preview; the old cover goes to Undo.
+  A fixed cover stays *waiting for the iPod* until you run Folder Sync on the iPod and press
+  **I ran the import, check the log**. PodSync cannot see what the iPod screen shows, so *OK* is
+  never "verified on the iPod". **Copy report** gives plain text with iPod-relative paths only.
 
 - **Quality** is shown on every album and song: `FLAC · 16-bit · 44.1 kHz`, `MP3 · 320 kbps`.
   Albums with different qualities show a range or "Mixed quality".
@@ -196,8 +206,9 @@ Actions → Variables). No secret of your own is needed.
 
 - One folder per album, with FAT32-safe names. Two albums with the same title by different
   artists get `<Album> (<Album artist>)`.
-- A `cover.jpg` in each album folder: baseline JPEG, at most 320×320, 4:2:0, no metadata.
-  It comes from a cover file next to the music or from the art in the files.
+- A `cover.jpg` in each album folder: baseline JPEG, exactly 320×320, 4:2:0, 8-bit, no restart
+  markers, no metadata except JFIF. It comes from a cover file next to the music or from the art in
+  the files. See [docs/covers.md](docs/covers.md) for what is proven about covers and what is not.
 - Albums the iPod would split because the songs disagree on ALBUM, ALBUMARTIST or COMPILATION.
 - The limits of each format extension, taken from its README. A file the iPod would skip gets a
   warning; a file the iPod converts while playing (more battery) gets a notice.

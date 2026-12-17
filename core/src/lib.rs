@@ -9,6 +9,7 @@ pub mod cache;
 pub mod checks;
 pub mod convert;
 pub mod cover;
+pub mod covercheck;
 pub mod coverfix;
 pub mod coverstate;
 pub mod device;

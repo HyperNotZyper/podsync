@@ -104,12 +104,22 @@ pub async fn undo_tags(app: AppHandle, id: String) -> Result<TagBackup, String> 
         for e in &backup.entries {
             cache.forget(&e.path);
         }
+        if !backup.files.is_empty() {
+            let file = state.paths.cover_state_file();
+            let mut covers = podsync_core::coverstate::CoverState::load(&file);
+            for f in &backup.files {
+                if let Some(folder) = f.path.parent().and_then(|d| d.file_name()) {
+                    covers.undone(&folder.to_string_lossy());
+                }
+            }
+            let _ = covers.save(&file);
+        }
         log(
             &app,
             format!(
                 "Undid \"{}\" for {} files.",
                 backup.description,
-                backup.entries.len()
+                backup.entries.len() + backup.files.len()
             ),
         );
         Ok(backup)

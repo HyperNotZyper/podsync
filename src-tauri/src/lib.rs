@@ -7,7 +7,7 @@ mod state;
 mod udisks_dbus;
 mod watcher;
 
-use commands::{device, library, misc, sync, tags};
+use commands::{covers, device, library, misc, sync, tags};
 use tauri::Manager;
 
 /// Graphics and theme settings that must be set before GTK starts.
@@ -65,6 +65,13 @@ pub fn run() {
             library::fix_track_order,
             library::plan_album_fixes,
             library::apply_album_fixes,
+            covers::folder_sync_log,
+            covers::scan_covers,
+            covers::cancel_cover_scan,
+            covers::mark_cover,
+            covers::plan_cover_fixes,
+            covers::apply_cover_fixes,
+            covers::cover_report,
             library::plan_lower_quality,
             library::apply_lower_quality,
             sync::plan_sync,

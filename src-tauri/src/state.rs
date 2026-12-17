@@ -21,6 +21,8 @@ pub struct AppState {
     /// Held while something writes to the iPod or to music files.
     pub writing: Mutex<()>,
     pub cancel: AtomicBool,
+    /// Stops the Cover Check scan (which only reads).
+    pub cover_cancel: AtomicBool,
     /// Whether the window has focus; watching the music folders pauses when it has not.
     pub focused: AtomicBool,
     /// iPods the user ejected, which must not be mounted again just because they are still listed.
@@ -39,6 +41,7 @@ impl AppState {
             plan: Mutex::new(None),
             writing: Mutex::new(()),
             cancel: AtomicBool::new(false),
+            cover_cancel: AtomicBool::new(false),
             focused: AtomicBool::new(true),
             ejected: Mutex::new(Vec::new()),
             log: SyncLog::new(&paths.logs_dir()),

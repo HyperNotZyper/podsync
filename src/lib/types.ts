@@ -371,6 +371,8 @@ export interface TagBackup {
   created: string;
   description: string;
   entries: { path: string; changes: string[] }[];
+  /** Cover files a Fix replaced; their old versions are kept for Undo. */
+  files?: { path: string; saved: string | null }[];
   undone: boolean;
 }
 
@@ -461,4 +463,98 @@ export interface UdisksStatus {
   available: boolean;
   ipods: FoundIpod[];
   hint: string | null;
+}
+
+export type CoverProfile = "A" | "B";
+
+export type CoverStatus =
+  | "ok"
+  | "waiting"
+  | "notRejected"
+  | "needsFix"
+  | "rejected"
+  | "markedWrong"
+  | "noCover"
+  | "unreadable";
+
+export interface RejectedCover {
+  path: string;
+  message: string;
+  folder: string | null;
+}
+
+/** What Reprise/FolderSync.log says about the last Folder Sync run. */
+export interface FolderSyncLog {
+  found: boolean;
+  result: number | null;
+  ok: boolean | null;
+  toParse: number | null;
+  summary: Record<string, string>;
+  rejected: RejectedCover[];
+  unknown: string[];
+  raw: string[];
+}
+
+export interface CoverFileFacts {
+  format: string;
+  width: number;
+  height: number;
+  coding: string;
+  sampling: string;
+  bytes: number;
+}
+
+export interface CoverRow {
+  albumId: string;
+  album: string;
+  folder: string;
+  rel: string | null;
+  file: string | null;
+  status: CoverStatus;
+  reasons: string[];
+  facts: CoverFileFacts | null;
+  rejected: string | null;
+  embeddedArt: boolean;
+  profileWritten: CoverProfile | null;
+}
+
+export interface CoverScan {
+  rows: CoverRow[];
+  cancelled: boolean;
+  summary: string;
+}
+
+/** One album for Fix covers; no profile means A, or B when A was already written and failed. */
+export interface CoverAsk {
+  albumId: string;
+  rewrite?: boolean;
+  force?: boolean;
+  profile?: CoverProfile;
+}
+
+export interface CoverItem {
+  albumId: string;
+  album: string;
+  folder: string;
+  rel: string;
+  replaces: string | null;
+  reasons: string[];
+  source: string;
+  change: string;
+  profile: CoverProfile;
+  rewrite: boolean;
+}
+
+export interface CoverPlan {
+  items: CoverItem[];
+  skipped: string[];
+}
+
+export interface CoverReport {
+  done: number;
+  total: number;
+  cancelled: boolean;
+  errors: string[];
+  backup: TagBackup | null;
+  written: [string, CoverProfile][];
 }

@@ -201,6 +201,20 @@ export function createMockBackend(options: MockOptions = {}): Mock {
       return report;
     },
     cancel_sync: () => undefined,
+    folder_sync_log: () => ({
+      found: false,
+      result: null,
+      ok: null,
+      toParse: null,
+      summary: {},
+      rejected: [],
+      unknown: [],
+      raw: [],
+    }),
+    scan_covers: () => ({ rows: [], cancelled: false, summary: "0 covers" }),
+    cancel_cover_scan: () => undefined,
+    mark_cover: () => undefined,
+    cover_report: () => "PodSync Cover Check report",
     edit_tags: (a): TagOutcome => ({
       backup: {
         id: "backup-1",
