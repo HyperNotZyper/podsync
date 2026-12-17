@@ -36,7 +36,7 @@ concurrency:
 jobs:
   plan:
     name: Check the version
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-26.04
     outputs:
       version: ${{ steps.version.outputs.version }}
       tag: ${{ steps.version.outputs.tag }}
@@ -111,7 +111,7 @@ jobs:
       matrix:
         include:
           - name: Linux (deb, rpm, AppImage)
-            os: ubuntu-22.04
+            os: ubuntu-26.04
             bundles: deb,rpm,appimage
             artifact: linux
           - name: Windows (exe, msi)
@@ -162,7 +162,7 @@ jobs:
   arch:
     name: Arch Linux (pkg.tar.zst)
     needs: [plan, test]
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 90
     container:
       image: archlinux:base-devel
@@ -194,7 +194,7 @@ jobs:
     # Only a real release gets here: RELEASES_ENABLED is 'true' and dry run is off.
     if: needs.plan.outputs.real == 'true'
     needs: [plan, build, arch]
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
         with:
