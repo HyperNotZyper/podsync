@@ -149,7 +149,7 @@ jobs:
       - name: Collect the installers
         run: |
           mkdir out
-          find target/release/bundle/deb target/release/bundle/rpm target/release/bundle/appimage target/release/bundle/nsis target/release/bundle/msi -maxdepth 1 -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.exe' -o -name '*.msi' \) -exec cp {} out/ \;
+          find target/release/bundle -mindepth 2 -maxdepth 2 -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.exe' -o -name '*.msi' \) -exec cp {} out/ \;
           ls -l out
           # The version is in every file name.
           for f in out/*; do case "$f" in *"${{ needs.plan.outputs.version }}"*) ;; *) echo "::error::$f has no version ${{ needs.plan.outputs.version }} in its name"; exit 1;; esac; done
