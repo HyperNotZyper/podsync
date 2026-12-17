@@ -3,7 +3,7 @@
 All notable changes. The version number lives in `VERSION`; the release workflow takes the notes of
 a release from the section with its number.
 
-## [1.0.0] - not released yet
+## [1.0.0] - 2026-12-17
 
 The first release. Everything below was added since the first prototype (v0.1.0).
 
