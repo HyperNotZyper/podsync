@@ -1,24 +1,28 @@
 name: Release
 
-# Every push to main is looked at: Conventional Commits since the last tag decide the next version
-# (fix: patch, feat: minor, feat!: or BREAKING CHANGE: major; docs, chore, ci and the like make no
-# release). Tests, version bump, builds, tag and GitHub Release all happen in this one run, so no
-# second workflow has to wait for a tag (a tag pushed with GITHUB_TOKEN would not start one).
+# The version lives in one file: VERSION. This workflow builds that version; it never invents one.
 #
-# Switch: pushes only release when the repository variable RELEASES_ENABLED is "true". A manual
-# run (Actions > Release > Run workflow) always works; "dry run" only shows the version.
+#   - push to main that changes VERSION      -> checks, builds, and (only if enabled) releases
+#   - Run workflow (workflow_dispatch)       -> the same; "bump" first raises VERSION with
+#                                               scripts/version.py and commits it as
+#                                               "chore: release vX.Y.Z"
+#
+# A real release (tag + GitHub Release with the files and the CHANGELOG section as notes) happens
+# ONLY when the repository variable RELEASES_ENABLED is "true" AND dry_run is false. In every other
+# case the files are built and kept as workflow artifacts; nothing is tagged, released or pushed.
 on:
   push:
     branches: [main]
+    paths: [VERSION]
   workflow_dispatch:
     inputs:
       bump:
-        description: Force the kind of version bump (auto reads the commits)
+        description: Raise VERSION first (none keeps it)
         type: choice
-        default: auto
-        options: [auto, patch, minor, major]
+        default: none
+        options: [none, patch, minor, major]
       dry_run:
-        description: Dry run - only show which version would come out
+        description: Dry run - build and keep the files as artifacts, no commit, tag or release
         type: boolean
         default: true
 
@@ -31,43 +35,70 @@ concurrency:
 
 jobs:
   plan:
-    name: Plan the version
+    name: Check the version
     runs-on: ubuntu-22.04
     outputs:
-      go: ${{ steps.gate.outputs.go }}
-      version: ${{ steps.plan.outputs.version }}
-      tag: ${{ steps.plan.outputs.tag }}
-      sha: ${{ steps.plan.outputs.sha }}
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      sha: ${{ steps.version.outputs.sha }}
+      real: ${{ steps.version.outputs.real }}
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0 # the commits and tags since the last release
-      - id: plan
-        run: python3 scripts/release_tools.py plan --force "${{ inputs.bump || 'auto' }}"
-      - id: gate
+          fetch-depth: 0 # all tags
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - id: version
         env:
-          RELEASE: ${{ steps.plan.outputs.release }}
-          DISPATCH: ${{ github.event_name == 'workflow_dispatch' }}
-          DRY_RUN: ${{ inputs.dry_run }}
+          BUMP: ${{ inputs.bump || 'none' }}
+          DRY_RUN: ${{ inputs.dry_run == true }}
           ENABLED: ${{ vars.RELEASES_ENABLED }}
         run: |
-          go=false
-          if [ "$RELEASE" = true ]; then
-            if [ "$DISPATCH" = true ]; then
-              [ "$DRY_RUN" = true ] || go=true
-            elif [ "$ENABLED" = true ]; then
-              go=true
+          real=false
+          if [ "$ENABLED" = true ] && [ "$DRY_RUN" != true ]; then real=true; fi
+
+          if [ "$BUMP" != none ]; then
+            python3 scripts/version.py bump "$BUMP"
+          fi
+          version=$(python3 scripts/version.py print)
+          python3 scripts/version.py check
+
+          # Tag, order and CHANGELOG are checked before anything is built.
+          python3 scripts/release_gate.py gate "$version"
+
+          sha=$(git rev-parse HEAD)
+          if [ "$BUMP" != none ]; then
+            git config user.name "HyperNotZyper"
+            git config user.email "noreply@users.noreply.github.com"
+            git commit -am "chore: release v$version"
+            if [ "$real" = true ]; then
+              if ! git push origin HEAD:main; then
+                echo "::error::Could not push the release commit to main (is main protected? Raise VERSION in a pull request instead and push that, then run this workflow with bump none)."
+                exit 1
+              fi
+              sha=$(git rev-parse HEAD)
             else
-              echo "Automatic releases are off (repository variable RELEASES_ENABLED is not 'true')." | tee -a "$GITHUB_STEP_SUMMARY"
+              echo "Not pushing the release commit (dry run or releases are off). The builds apply the same version change." | tee -a "$GITHUB_STEP_SUMMARY"
+              sha=$(git rev-parse HEAD^)
             fi
           fi
-          [ "$DRY_RUN" = true ] && echo "Dry run: nothing is built, tagged or published." | tee -a "$GITHUB_STEP_SUMMARY"
-          echo "go=$go" >> "$GITHUB_OUTPUT"
+
+          {
+            echo "version=$version"
+            echo "tag=v$version"
+            echo "sha=$sha"
+            echo "real=$real"
+          } >> "$GITHUB_OUTPUT"
+          if [ "$real" = true ]; then
+            echo "Release v$version: files will be tagged and published." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No release: v$version is only built; the files stay in this run as artifacts (RELEASES_ENABLED='$ENABLED', dry run='$DRY_RUN')." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
 
   test:
     name: Tests
     needs: plan
-    if: needs.plan.outputs.go == 'true'
     uses: ./.github/workflows/test.yml
 
   build:
@@ -97,6 +128,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Use the version of this release
+        run: |
+          python3 scripts/version.py set "${{ needs.plan.outputs.version }}"
+          python3 scripts/version.py check
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -108,8 +143,6 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libudev-dev build-essential libssl-dev librsvg2-dev libayatana-appindicator3-dev patchelf libfuse2 rpm file
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - name: Set the version (the release commit made later has the same content)
-        run: python3 scripts/release_tools.py set-version "${{ needs.plan.outputs.version }}"
       - run: pnpm install --frozen-lockfile
       - name: Build
         run: pnpm tauri build --bundles ${{ matrix.bundles }} -- --locked
@@ -118,6 +151,8 @@ jobs:
           mkdir out
           find target/release/bundle/deb target/release/bundle/rpm target/release/bundle/appimage target/release/bundle/nsis target/release/bundle/msi -maxdepth 1 -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.exe' -o -name '*.msi' \) -exec cp {} out/ \;
           ls -l out
+          # The version is in every file name.
+          for f in out/*; do case "$f" in *"${{ needs.plan.outputs.version }}"*) ;; *) echo "::error::$f has no version ${{ needs.plan.outputs.version }} in its name"; exit 1;; esac; done
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
@@ -137,8 +172,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.plan.outputs.sha }}
-      - name: Set the version
-        run: python3 scripts/release_tools.py set-version "${{ needs.plan.outputs.version }}"
+      - name: Use the version of this release
+        run: |
+          python3 scripts/version.py set "${{ needs.plan.outputs.version }}"
+          python3 scripts/version.py check
       - name: Build with the PKGBUILD
         run: |
           useradd -m builder
@@ -154,6 +191,8 @@ jobs:
 
   publish:
     name: Tag and publish
+    # Only a real release gets here: RELEASES_ENABLED is 'true' and dry run is off.
+    if: needs.plan.outputs.real == 'true'
     needs: [plan, build, arch]
     runs-on: ubuntu-22.04
     steps:
@@ -161,20 +200,15 @@ jobs:
         with:
           ref: ${{ needs.plan.outputs.sha }}
           fetch-depth: 0
-      - name: Same plan as before
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check again, right before tagging
+        run: python3 scripts/release_gate.py gate "${{ needs.plan.outputs.version }}"
+      - name: Tag
         run: |
-          python3 scripts/release_tools.py plan --force "${{ inputs.bump || 'auto' }}" --notes "$RUNNER_TEMP/notes.md" > plan.json
-          grep -q '"tag": "${{ needs.plan.outputs.tag }}"' plan.json
-      - name: Release commit and tag (only after every build succeeded)
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          python3 scripts/release_tools.py set-version "${{ needs.plan.outputs.version }}"
-          if ! git diff --quiet; then
-            git commit -am "chore(release): ${{ needs.plan.outputs.tag }} [skip ci]"
-            # Fast-forward only: if main moved on while building, stop before tagging anything.
-            git push origin HEAD:main
-          fi
+          git config user.name "HyperNotZyper"
+          git config user.email "noreply@users.noreply.github.com"
           git tag -a "${{ needs.plan.outputs.tag }}" -m "PodSync ${{ needs.plan.outputs.version }}"
           git push origin "${{ needs.plan.outputs.tag }}"
       - uses: actions/download-artifact@v4
@@ -190,6 +224,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          python3 scripts/release_gate.py notes "${{ needs.plan.outputs.version }}" > "$RUNNER_TEMP/notes.md"
           gh release create "${{ needs.plan.outputs.tag }}" release-assets/* \
             --verify-tag \
             --title "PodSync ${{ needs.plan.outputs.tag }}" \
