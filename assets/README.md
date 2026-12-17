@@ -11,13 +11,3 @@ click wheel. It has no letters or text, and no metadata block. Everything else i
 
 The About window imports `logo.svg` directly. `tauri icon` also writes Android, iOS and
 `Square*Logo.png` files; they are not used and are not copied.
-
-## Switching between the logo and the alternative
-
-`alternatives/` holds other designs, each as an SVG with a PNG preview:
-
-- `logo-sync-note.svg` / `.png`: two round sync arrows around a music note, on the app's blue.
-
-To use one: `cp assets/alternatives/logo-sync-note.svg assets/logo.svg`, then regenerate the files
-in the table above. To go back, copy the other design over `logo.svg` the same way (keep a copy of
-the design you replace in `alternatives/` first).
