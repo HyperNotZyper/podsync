@@ -138,10 +138,14 @@ fn the_preview_lists_fixable_albums_apart_from_the_ones_that_need_your_input() {
         .find(|n| n.title == "Unclear")
         .unwrap();
     assert!(
-        unclear.reasons[0].contains("Track numbers are missing"),
+        unclear.problems[0]
+            .title
+            .contains("Track numbers are missing"),
         "{:?}",
-        unclear.reasons
+        unclear.problems
     );
+    assert_eq!(unclear.folder.as_deref(), Some("Unclear"));
+    assert!(unclear.problems.iter().all(|p| !p.title.ends_with('.')));
     assert!(plan.asks_playable);
     // Tag fixes have an Undo, conversions do not.
     let numbered = plan.albums.iter().find(|a| a.title == "Numbered").unwrap();

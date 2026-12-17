@@ -27,14 +27,19 @@ interface FixSheetProps {
   side: "ipod" | "source";
   onClose: () => void;
   onDone: (message: string) => void;
+  /** Opens the tag editor for the songs of this album; offered when a problem is about tags. */
+  onEditTags?: (album: Album) => void;
 }
+
+/** Problems that are about tags, which PodSync cannot fill in itself but Edit tags can. */
+const TAG_PROBLEMS = ["other-NoAlbum", "track-numbers"];
 
 /**
  * Fix: what is wrong with an album, in plain words, and what each fix would change. Nothing is
  * written before "Fix selected". The result has Undo for the tag changes, and the library is read
  * again afterwards, so a solved album leaves the Issues list.
  */
-export function FixSheet({ album, side, onClose, onDone }: FixSheetProps) {
+export function FixSheet({ album, side, onClose, onDone, onEditTags }: FixSheetProps) {
   const [stage, setStage] = React.useState<Stage>({ kind: "planning" });
   const [picks, setPicks] = React.useState<Picks>({});
 
@@ -117,17 +122,18 @@ export function FixSheet({ album, side, onClose, onDone }: FixSheetProps) {
   }
 
   const label = `Fix “${album.title}”`;
+  const where = album.folder ? ` · /Music/${album.folder}` : "";
   return (
-    <Sheet label={label} onDismiss={onClose}>
+    <Sheet label={label} onDismiss={onClose} fixed>
       {(close) => (
-        <div className="w-[38rem] max-w-full text-left">
+        <div className="flex min-h-0 flex-1 flex-col text-left">
           {stage.kind === "planning" && (
-            <p role="status" className="py-6 text-center text-[13px] text-body">
+            <p role="status" className="px-8 py-10 text-center text-[13px] text-body">
               Looking at “{album.title}”…
             </p>
           )}
           {stage.kind === "error" && (
-            <Screen.Root aria-label="Fix failed">
+            <Screen.Root aria-label="Fix failed" className="px-8 py-8">
               <h2 className="text-[19px] font-medium">Fix did not work</h2>
               <p role="alert" className="mt-3 text-[13px] text-error">
                 {stage.message}
@@ -144,7 +150,19 @@ export function FixSheet({ album, side, onClose, onDone }: FixSheetProps) {
               plan={stage.plan}
               picks={picks}
               setPicks={setPicks}
+              where={where}
               onCancel={close}
+              onEditTags={
+                onEditTags &&
+                stage.plan.problems.some(
+                  (p) => TAG_PROBLEMS.includes(p.id) && p.options.length === 0,
+                )
+                  ? () => {
+                      close();
+                      onEditTags(album);
+                    }
+                  : undefined
+              }
               onFix={() =>
                 chosen(stage.plan).some(({ option }) => option.id === "remove")
                   ? setStage({ kind: "confirm", plan: stage.plan })
@@ -153,7 +171,7 @@ export function FixSheet({ album, side, onClose, onDone }: FixSheetProps) {
             />
           )}
           {stage.kind === "confirm" && (
-            <Screen.Root aria-labelledby="fix-confirm">
+            <Screen.Root aria-labelledby="fix-confirm" className="px-8 py-8">
               <Screen.Symbol />
               <h2 id="fix-confirm" className="text-[22px] font-light tracking-[-0.03em] text-ink">
                 Remove songs from the iPod?
@@ -213,21 +231,25 @@ function Review({
   plan,
   picks,
   setPicks,
+  where,
   onCancel,
+  onEditTags,
   onFix,
 }: {
   plan: FixPlan;
   picks: Picks;
   setPicks: (picks: Picks) => void;
+  /** " · /Music/Cover 440", so albums with the same or no name can be told apart. */
+  where: string;
   onCancel: () => void;
+  onEditTags?: () => void;
   onFix: () => void;
 }) {
   const fixable = plan.problems.filter((p) => p.options.length > 0);
   const count = fixable.filter((p) => picks[p.id]).length;
   return (
-    <Screen.Root aria-labelledby="fix-title" className="text-left">
-      <div className="text-center">
-        <Screen.Symbol />
+    <>
+      <header className="shrink-0 px-8 pt-7 pr-16 pb-3">
         <h2
           id="fix-title"
           className="text-[22px] leading-tight font-light tracking-[-0.03em] text-ink"
@@ -235,14 +257,18 @@ function Review({
           {plan.problems.length === 0
             ? "Nothing to fix"
             : `${plural(plan.problems.length, "problem")} with “${plan.title}”`}
+          {where && <span className="text-[14px] text-muted">{where}</span>}
         </h2>
-        <Screen.Description className="text-[13.5px]">
+        <p className="mt-1 text-[12.5px] text-body">
           {plan.side === "source"
             ? "Nothing is written to your music folder. Tag fixes are kept and written to the copies on the iPod when you sync."
             : "Only the copies on the iPod change. Your music folder is not touched. Nothing is written before you press Fix selected."}
-        </Screen.Description>
-      </div>
-      <ul className="mt-4 max-h-[22rem] space-y-3 overflow-auto border-y border-line px-1 py-3">
+        </p>
+      </header>
+      <ul
+        aria-labelledby="fix-title"
+        className="min-h-0 flex-1 space-y-3 overflow-y-auto border-y border-line px-8 py-3"
+      >
         {plan.problems.map((p) => (
           <ProblemCard
             key={p.id}
@@ -257,17 +283,26 @@ function Review({
           />
         ))}
       </ul>
-      <Screen.Actions className="mt-5">
+      <footer className="flex shrink-0 justify-end gap-3 px-8 py-4">
         <Button.Root size="compact" onClick={onCancel}>
           {fixable.length ? "Cancel" : "Close"}
         </Button.Root>
+        {onEditTags && (
+          <Button.Root
+            size="compact"
+            intent={fixable.length ? "neutral" : "primary"}
+            onClick={onEditTags}
+          >
+            Edit tags…
+          </Button.Root>
+        )}
         {fixable.length > 0 && (
           <Button.Root size="compact" intent="primary" disabled={count === 0} onClick={onFix}>
             Fix selected{count ? ` (${count})` : ""}
           </Button.Root>
         )}
-      </Screen.Actions>
-    </Screen.Root>
+      </footer>
+    </>
   );
 }
 
@@ -333,9 +368,20 @@ function ProblemCard({
             </fieldset>
           ) : null}
           {problem.note && (
-            <p className="mt-1.5 text-[12.5px] text-body">
-              <span aria-hidden="true">ℹ </span>
-              {problem.note}
+            <p className="mt-1.5 flex items-start gap-1.5 text-[12.5px] text-body">
+              <svg
+                className="mt-0.5 shrink-0"
+                width="14"
+                height="14"
+                viewBox="0 0 16 16"
+                fill="none"
+                aria-hidden="true"
+              >
+                <circle cx="8" cy="8" r="6.5" stroke="currentColor" strokeWidth="1.3" />
+                <path d="M8 7.2v4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                <circle cx="8" cy="4.8" r=".9" fill="currentColor" />
+              </svg>
+              <span>{problem.note}</span>
             </p>
           )}
         </div>

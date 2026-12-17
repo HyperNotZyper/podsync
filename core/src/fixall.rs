@@ -65,8 +65,22 @@ pub struct BatchAlbum {
 pub struct NeedsInput {
     pub album_id: String,
     pub title: String,
-    /// What needs a decision or a hand, one line per problem.
-    pub reasons: Vec<String>,
+    /// The folder under /Music, which tells albums with the same (or no) name apart.
+    pub folder: Option<String>,
+    /// What needs a decision or a hand.
+    pub problems: Vec<NeedProblem>,
+}
+
+/// One problem PodSync leaves to you.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NeedProblem {
+    /// Stable, so equal problems of several albums can be grouped ("other-NoAlbum").
+    pub id: String,
+    /// What is wrong, without a trailing full stop.
+    pub title: String,
+    /// What to do about it, when PodSync can say.
+    pub note: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -121,7 +135,7 @@ fn plan_of(ipod: &Library, source: Option<&Library>, album: &Album) -> FixPlan {
 }
 
 /// The choices Fix all makes for one album, and what it leaves for you.
-fn choices_for(plan: &FixPlan, playable: Playable) -> (Vec<Choice>, Vec<String>) {
+fn choices_for(plan: &FixPlan, playable: Playable) -> (Vec<Choice>, Vec<NeedProblem>) {
     let mut choices = Vec::new();
     let mut left = Vec::new();
     for p in &plan.problems {
@@ -140,9 +154,10 @@ fn choices_for(plan: &FixPlan, playable: Playable) -> (Vec<Choice>, Vec<String>)
                 problem: p.id.clone(),
                 option,
             }),
-            None => left.push(match &p.note {
-                Some(note) => format!("{}: {note}", p.title),
-                None => p.title.clone(),
+            None => left.push(NeedProblem {
+                id: p.id.clone(),
+                title: p.title.trim_end_matches('.').to_string(),
+                note: p.note.clone(),
             }),
         }
     }
@@ -194,7 +209,8 @@ pub fn plan_fix_all(ipod: &Library, source: Option<&Library>, playable: Playable
             out.needs_input.push(NeedsInput {
                 album_id: album.id.clone(),
                 title: album.title.clone(),
-                reasons: left,
+                folder: album.folder.clone(),
+                problems: left,
             });
         }
     }

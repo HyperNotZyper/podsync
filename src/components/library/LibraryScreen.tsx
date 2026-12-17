@@ -183,7 +183,16 @@ export function LibraryScreen({ onBack, initialTab }: { onBack: () => void; init
       )}
       {batch && <FixAllResult report={batch} onClose={() => setBatch(null)} onDone={setMessage} />}
       {fixing && (
-        <FixSheet album={fixing} side="ipod" onClose={() => setFixing(null)} onDone={setMessage} />
+        <FixSheet
+          album={fixing}
+          side="ipod"
+          onClose={() => setFixing(null)}
+          onDone={setMessage}
+          onEditTags={(a) => {
+            setFixing(null);
+            setOpened({ tracks: a.tracks, clear: () => undefined, mode: "edit" });
+          }}
+        />
       )}
       {opened && (
         <TagEditorSheet

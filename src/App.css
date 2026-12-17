@@ -217,6 +217,11 @@
   .small-sheet {
     @apply w-[28rem] px-8 pt-9 pb-6 text-center;
   }
+  .dialog-sheet {
+    @apply flex flex-col overflow-hidden;
+    width: min(42rem, calc(100vw - 2.75rem));
+    max-height: calc(100dvh - 2.5rem);
+  }
   .detail-sheet {
     width: calc(100vw - 2.75rem);
     height: calc(100dvh - 2.5rem);

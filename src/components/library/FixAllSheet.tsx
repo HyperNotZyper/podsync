@@ -1,8 +1,9 @@
 import React from "react";
 import { backend, errorText } from "../../lib/backend";
 import { plural } from "../../lib/format";
+import { albumLabel, groupNeeds } from "../../lib/needs";
 import { runTask, scanIpod } from "../../lib/store";
-import type { Album, BatchPlan, BatchReport, Playable } from "../../lib/types";
+import type { Album, BatchPlan, BatchReport, NeedsInput, Playable } from "../../lib/types";
 import { Button } from "../ui/Button";
 import { Screen } from "../ui/Screen";
 import { Sheet } from "../ui/Sheet";
@@ -86,138 +87,128 @@ export function FixAllSheet({ albums, onFixAlbum, onClose, onDone }: FixAllSheet
   }
 
   return (
-    <Sheet label="Fix all" onDismiss={onClose}>
+    <Sheet label="Fix all" onDismiss={onClose} fixed>
       {(close) => (
-        <div className="w-[40rem] max-w-full text-left">
+        <>
           {stage.kind === "planning" && (
-            <p role="status" className="py-6 text-center text-[13px] text-body">
+            <p role="status" className="px-8 py-10 text-center text-[13px] text-body">
               Looking at every album with a warning…
             </p>
           )}
           {stage.kind === "error" && (
-            <Screen.Root aria-label="Fix all failed">
+            <div className="px-8 py-8">
               <h2 className="text-[19px] font-medium">Fix all did not work</h2>
               <p role="alert" className="mt-3 text-[13px] text-error">
                 {stage.message}
               </p>
-              <Screen.Actions>
+              <div className="mt-6 flex justify-end">
                 <Button.Root size="compact" onClick={close}>
                   Close
                 </Button.Root>
-              </Screen.Actions>
-            </Screen.Root>
+              </div>
+            </div>
           )}
           {stage.kind === "review" && (
-            <Screen.Root aria-labelledby="fixall-title" className="text-left">
-              <h2
-                id="fixall-title"
-                className="text-center text-[22px] font-light tracking-[-0.03em]"
-              >
-                Fix all
-              </h2>
-              <p className="mt-2 text-[13px] text-body">
-                Only the copies on the iPod change; your music folder is not touched. Nothing is
-                written before you press the button below. “Remove from iPod” is never part of Fix
-                all.
-              </p>
-              {stage.plan.asksPlayable && (
-                <fieldset className="mt-3 space-y-1 border-0 p-0">
-                  <legend className="text-[13px] font-medium">
-                    For songs the iPod cannot play, in every album
-                  </legend>
-                  {PLAYABLE.map(([value, label, why]) => (
-                    <label
-                      key={value}
-                      className="flex cursor-pointer items-start gap-2 text-[13px]"
-                    >
-                      <input
-                        type="radio"
-                        name="fixall-playable"
-                        className="app-checkbox mt-0.5"
-                        checked={playable === value}
-                        onChange={() => setPlayable(value)}
-                      />
-                      <span>
-                        {label}
-                        <span className="block text-[12px] text-body">{why}</span>
-                      </span>
-                    </label>
-                  ))}
-                </fieldset>
-              )}
-              {stage.plan.albums.length > 0 ? (
-                <>
-                  <ul
-                    aria-label="Albums to fix"
-                    className="mt-3 max-h-64 space-y-2 overflow-auto rounded border border-line px-3 py-2 text-[12.5px] leading-5"
-                  >
-                    {stage.plan.albums.map((a) => (
-                      <li key={a.albumId}>
-                        <div className="font-medium text-ink">{a.title}</div>
-                        <ul className="ml-3 list-disc">
-                          {a.items.map((i) => (
-                            <li key={`${i.problem}-${i.option}`}>
-                              {i.label}
-                              <span className="text-body">
-                                {i.undo
-                                  ? " · can be undone"
-                                  : " · no Undo (the original stays in your music folder)"}
-                              </span>
-                              {i.preview.length > 0 && (
-                                <details className="text-body">
-                                  <summary className="cursor-pointer select-none">
-                                    {plural(i.preview.length, "change")}
-                                  </summary>
-                                  <ul className="max-h-24 overflow-auto font-mono text-[11.5px]">
-                                    {i.preview.map((line) => (
-                                      <li key={line}>{line}</li>
-                                    ))}
-                                  </ul>
-                                </details>
-                              )}
-                            </li>
-                          ))}
-                        </ul>
-                      </li>
+            <>
+              <header className="shrink-0 px-8 pt-7 pr-16 pb-3 text-left">
+                <h2
+                  id="fixall-title"
+                  className="text-[22px] leading-tight font-light tracking-[-0.03em]"
+                >
+                  Fix all
+                </h2>
+                <p className="mt-1 text-[12.5px] text-body">
+                  Only the copies on the iPod change; your music folder is not touched. Nothing is
+                  written before you press the button below. “Remove from iPod” is never part of Fix
+                  all.
+                </p>
+              </header>
+              <div className="min-h-0 flex-1 overflow-y-auto border-y border-line px-8 py-3 text-left">
+                {stage.plan.asksPlayable && (
+                  <fieldset className="mb-3 space-y-1 border-0 p-0">
+                    <legend className="text-[13px] font-medium">
+                      For songs the iPod cannot play, in every album
+                    </legend>
+                    {PLAYABLE.map(([value, label, why]) => (
+                      <label
+                        key={value}
+                        className="flex cursor-pointer items-start gap-2 text-[13px]"
+                      >
+                        <input
+                          type="radio"
+                          name="fixall-playable"
+                          className="app-checkbox mt-0.5"
+                          checked={playable === value}
+                          onChange={() => setPlayable(value)}
+                        />
+                        <span>
+                          {label}
+                          <span className="block text-[12px] text-body">{why}</span>
+                        </span>
+                      </label>
                     ))}
-                  </ul>
-                  <p className="mt-2 text-[13px] text-ink">{stage.plan.summary}</p>
-                </>
-              ) : (
-                <p className="mt-3 text-[13px] text-ink">{stage.plan.summary}</p>
-              )}
-              {stage.plan.needsInput.length > 0 && (
-                <div className="mt-3">
-                  <h3 className="text-[13px] font-semibold text-ink">Needs your input</h3>
-                  <ul aria-label="Needs your input" className="mt-1 space-y-1.5 text-[12.5px]">
-                    {stage.plan.needsInput.map((n) => {
-                      const album = albums.find((a) => a.id === n.albumId);
-                      return (
-                        <li key={n.albumId} className="flex items-start gap-3">
-                          <span className="min-w-0 flex-1">
-                            <span className="font-medium text-ink">{n.title}</span>
-                            <span className="block text-body">{n.reasons.join(" ")}</span>
-                          </span>
-                          {album && (
-                            <Button.Root
-                              size="compact"
-                              className="h-8 px-3 text-[12px]"
-                              aria-label={`Fix ${n.title}`}
-                              onClick={() => {
-                                close();
-                                onFixAlbum(album);
-                              }}
-                            >
-                              Fix…
-                            </Button.Root>
-                          )}
+                  </fieldset>
+                )}
+                {stage.plan.albums.length > 0 ? (
+                  <>
+                    <ul aria-label="Albums to fix" className="divide-y divide-line text-[12.5px]">
+                      {stage.plan.albums.map((a) => (
+                        <li key={a.albumId} className="py-1.5">
+                          <details>
+                            <summary className="flex cursor-pointer items-baseline gap-2 select-none">
+                              <span className="min-w-0 flex-1 truncate">
+                                <span className="font-medium text-ink">{a.title}</span>
+                                {folderOf(albums, a.albumId) && (
+                                  <span className="text-muted">
+                                    {" "}
+                                    · /Music/{folderOf(albums, a.albumId)}
+                                  </span>
+                                )}
+                              </span>
+                              <span className="shrink-0 text-body">
+                                {plural(a.items.length, "fix", "fixes")}
+                              </span>
+                            </summary>
+                            <ul className="mt-1 ml-4 list-disc">
+                              {a.items.map((i) => (
+                                <li key={`${i.problem}-${i.option}`}>
+                                  {i.label}
+                                  <span className="text-body">
+                                    {i.undo
+                                      ? " · can be undone"
+                                      : " · no Undo (the original stays in your music folder)"}
+                                  </span>
+                                  {i.preview.length > 0 && (
+                                    <ul className="max-h-24 overflow-auto font-mono text-[11.5px] text-body">
+                                      {i.preview.map((line) => (
+                                        <li key={line}>{line}</li>
+                                      ))}
+                                    </ul>
+                                  )}
+                                </li>
+                              ))}
+                            </ul>
+                          </details>
                         </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              )}
-              <Screen.Actions>
+                      ))}
+                    </ul>
+                    <p className="mt-2 text-[13px] text-ink">{stage.plan.summary}</p>
+                  </>
+                ) : (
+                  <p className="text-[13px] text-ink">{stage.plan.summary}</p>
+                )}
+                {stage.plan.needsInput.length > 0 && (
+                  <NeedsInputList
+                    needs={stage.plan.needsInput}
+                    albums={albums}
+                    onFix={(album) => {
+                      close();
+                      onFixAlbum(album);
+                    }}
+                  />
+                )}
+              </div>
+              <footer className="flex shrink-0 justify-end gap-3 px-8 py-4">
                 <Button.Root size="compact" onClick={close}>
                   Cancel
                 </Button.Root>
@@ -229,12 +220,65 @@ export function FixAllSheet({ albums, onFixAlbum, onClose, onDone }: FixAllSheet
                 >
                   Fix all ({plural(stage.plan.albums.length, "album")})
                 </Button.Root>
-              </Screen.Actions>
-            </Screen.Root>
+              </footer>
+            </>
           )}
-        </div>
+        </>
       )}
     </Sheet>
+  );
+}
+
+function folderOf(albums: Album[], id: string): string | null {
+  const folder = albums.find((a) => a.id === id)?.folder;
+  return folder ? folder : null;
+}
+
+/** Albums PodSync leaves to you, equal problems grouped under one heading with a count. */
+function NeedsInputList({
+  needs,
+  albums,
+  onFix,
+}: {
+  needs: NeedsInput[];
+  albums: Album[];
+  onFix: (album: Album) => void;
+}) {
+  const groups = groupNeeds(needs);
+  return (
+    <div className="mt-4">
+      <h3 className="text-[13px] font-semibold text-ink">Needs your input</h3>
+      <ul aria-label="Needs your input" className="mt-1 space-y-1 text-[12.5px]">
+        {groups.map((g) => (
+          <li key={`${g.id}-${g.heading}`}>
+            <details>
+              <summary className="cursor-pointer select-none text-ink">{g.heading}</summary>
+              {g.note && <p className="mt-1 text-body">{g.note}</p>}
+              <ul className="mt-1 divide-y divide-line">
+                {g.albums.map((a) => {
+                  const album = albums.find((x) => x.id === a.albumId);
+                  return (
+                    <li key={a.albumId} className="flex items-center gap-3 py-1">
+                      <span className="min-w-0 flex-1 truncate">{albumLabel(a)}</span>
+                      {album && (
+                        <Button.Root
+                          size="compact"
+                          className="h-7 px-3 text-[12px]"
+                          aria-label={`Fix ${albumLabel(a)}`}
+                          onClick={() => onFix(album)}
+                        >
+                          Fix…
+                        </Button.Root>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </details>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

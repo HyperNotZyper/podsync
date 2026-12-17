@@ -51,8 +51,27 @@ const plan: BatchPlan = {
     {
       albumId: "ipod-Unclear",
       title: "Unclear",
-      reasons: ["Track numbers are missing: PodSync cannot take the order from the file names."],
+      folder: "Unclear",
+      problems: [
+        {
+          id: "track-numbers",
+          title: "Track numbers are missing",
+          note: "PodSync cannot take the order from the file names.",
+        },
+      ],
     },
+    ...[1, 2, 3].map((n) => ({
+      albumId: `ipod-Unknown${n}`,
+      title: "Unknown Album",
+      folder: `Cover ${n}`,
+      problems: [
+        {
+          id: "other-NoAlbum",
+          title: 'No ALBUM tag: it goes into "Unknown Album"',
+          note: "PodSync cannot fix this by itself.",
+        },
+      ],
+    })),
   ],
   asksPlayable: true,
   withUndo: 1,
@@ -125,8 +144,21 @@ describe("Fix all", () => {
     expect(dialog).not.toHaveTextContent(/Remove from iPod\b(?!”)/);
     // Needs your input is apart, with a button to the ordinary Fix.
     const input = within(dialog).getByRole("list", { name: "Needs your input" });
-    expect(input).toHaveTextContent("Unclear");
-    expect(within(input).getByRole("button", { name: "Fix Unclear" })).toBeInTheDocument();
+    // Equal problems share one heading with a count; each album shows its folder.
+    expect(input).toHaveTextContent("3 albums have no ALBUM tag");
+    expect(input).toHaveTextContent("1 album needs track numbers PodSync cannot work out");
+    expect(input).toHaveTextContent("Unknown Album · /Music/Cover 2");
+    expect(input).not.toHaveTextContent(".:");
+    expect(input.textContent?.match(/PodSync cannot fix this by itself/g)).toHaveLength(1);
+    expect(
+      within(input).getByRole("button", { name: "Fix Unclear · /Music/Unclear" }),
+    ).toBeInTheDocument();
+    // The title and the buttons are not inside the scrolling list.
+    const footerButton = within(dialog).getByRole("button", { name: /^Fix all \(/ });
+    expect(footerButton.closest(".overflow-y-auto")).toBeNull();
+    expect(
+      within(dialog).getByRole("heading", { name: "Fix all" }).closest(".overflow-y-auto"),
+    ).toBeNull();
     expect(mock.calls.some((c) => c.command === "apply_fix_all")).toBe(false);
 
     await user.click(within(dialog).getByRole("button", { name: "Fix all (2 albums)" }));

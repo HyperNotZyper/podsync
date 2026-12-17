@@ -527,7 +527,7 @@ pub fn plan_fixes(
         );
         if !covered && issue.severity == crate::library::Severity::Warning {
             problems.push(Problem {
-                id: format!("other-{}", problems.len()),
+                id: format!("other-{:?}", issue.kind),
                 title: issue.message.clone(),
                 consequence: String::new(),
                 songs: issue.tracks.iter().map(|p| name_of(p)).collect(),

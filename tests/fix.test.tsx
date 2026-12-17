@@ -335,3 +335,47 @@ describe("the details show the copy on the iPod", () => {
     expect((await screen.findAllByText("Merged Artist")).length).toBeGreaterThan(0);
   });
 });
+
+describe("A problem PodSync cannot fix itself", () => {
+  const noAlbum = album({
+    id: "ipod-unknown",
+    title: "Unknown Album",
+    tracks: songs.map((t) => ({ ...t, album: null })),
+    status: "onIpod",
+    folder: "Cover 440",
+    issues: [issue("noAlbum")],
+  });
+  const stuck: FixPlan = {
+    albumId: "ipod-unknown",
+    title: "Unknown Album",
+    side: "ipod",
+    problems: [
+      {
+        id: "other-NoAlbum",
+        title: 'No ALBUM tag: it goes into "Unknown Album".',
+        consequence: "",
+        songs: [],
+        options: [],
+        defaultOption: null,
+        note: "PodSync cannot fix this by itself.",
+      },
+    ],
+  };
+
+  it("offers Edit tags… next to Close, shows the folder, and opens the tag editor for the album", async () => {
+    const { user } = await renderApp("library", {
+      handlers: {
+        scan_ipod: () => ({ ...ipodLibrary(), albums: [noAlbum], trackCount: 3 }),
+        plan_album_fixes: () => stuck,
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: "Fix" }));
+    const dialog = await screen.findByRole("dialog", { name: /Fix “Unknown Album”/ });
+    expect(await within(dialog).findByText(/\/Music\/Cover 440/)).toBeInTheDocument();
+    expect(within(dialog).getAllByRole("button", { name: "Close" }).length).toBeGreaterThan(0);
+    // The note has an icon, not a loose letter.
+    expect(dialog).not.toHaveTextContent("ℹ");
+    await user.click(within(dialog).getByRole("button", { name: "Edit tags…" }));
+    expect(await screen.findByRole("dialog", { name: /tags/i })).toBeInTheDocument();
+  });
+});

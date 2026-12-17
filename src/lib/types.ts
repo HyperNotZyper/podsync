@@ -579,10 +579,19 @@ export interface BatchAlbum {
   items: BatchItem[];
 }
 
+export interface NeedProblem {
+  /** Stable, so equal problems can be grouped ("other-NoAlbum"). */
+  id: string;
+  title: string;
+  note: string | null;
+}
+
 export interface NeedsInput {
   albumId: string;
   title: string;
-  reasons: string[];
+  /** The folder under /Music, which tells albums with the same (or no) name apart. */
+  folder: string | null;
+  problems: NeedProblem[];
 }
 
 /** What Fix all would do, for every album with a warning. */

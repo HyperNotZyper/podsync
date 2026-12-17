@@ -7,10 +7,12 @@ interface SheetProps {
   onDismiss?: () => void;
   origin?: DOMRect;
   large?: boolean;
+  /** A dialog with a fixed header and footer around one scrolling body; the children bring them. */
+  fixed?: boolean;
   children: React.ReactNode | ((close: () => void) => React.ReactNode);
 }
 
-export function Sheet({ label, onDismiss, origin, large, children }: SheetProps) {
+export function Sheet({ label, onDismiss, origin, large, fixed, children }: SheetProps) {
   const ref = React.useRef<HTMLDialogElement>(null);
   const reduce = useReducedMotion();
   const [open, setOpen] = React.useState(true);
@@ -65,7 +67,9 @@ export function Sheet({ label, onDismiss, origin, large, children }: SheetProps)
         {open && (
           <motion.div
             key="panel"
-            className={large ? "sheet detail-sheet" : "sheet small-sheet"}
+            className={
+              large ? "sheet detail-sheet" : fixed ? "sheet dialog-sheet" : "sheet small-sheet"
+            }
             initial={{ opacity: 0, ...start }}
             animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
             transition={{ duration, ease: [0.2, 0.78, 0.22, 1] }}
