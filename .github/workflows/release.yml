@@ -43,10 +43,10 @@ jobs:
       sha: ${{ steps.version.outputs.sha }}
       real: ${{ steps.version.outputs.real }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # all tags
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - id: version
@@ -122,20 +122,20 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.plan.outputs.sha }}
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Use the version of this release
         run: |
           python3 scripts/version.py set "${{ needs.plan.outputs.version }}"
           python3 scripts/version.py check
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
       - name: Linux build dependencies
         if: runner.os == 'Linux'
         run: |
@@ -153,7 +153,7 @@ jobs:
           ls -l out
           # The version is in every file name.
           for f in out/*; do case "$f" in *"${{ needs.plan.outputs.version }}"*) ;; *) echo "::error::$f has no version ${{ needs.plan.outputs.version }} in its name"; exit 1;; esac; done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact }}
           path: out/*
@@ -169,7 +169,7 @@ jobs:
     steps:
       - name: Packages
         run: pacman -Syu --noconfirm git python nodejs pnpm rust webkit2gtk-4.1 gtk3 udisks2 base-devel openssl librsvg libayatana-appindicator patchelf
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.plan.outputs.sha }}
       - name: Use the version of this release
@@ -181,7 +181,7 @@ jobs:
           useradd -m builder
           chown -R builder:builder .
           su builder -c 'cd packaging/arch && makepkg --noconfirm --nodeps'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: arch
           path: |
@@ -196,11 +196,11 @@ jobs:
     needs: [plan, build, arch]
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.plan.outputs.sha }}
           fetch-depth: 0
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Check again, right before tagging
@@ -211,7 +211,7 @@ jobs:
           git config user.email "noreply@users.noreply.github.com"
           git tag -a "${{ needs.plan.outputs.tag }}" -m "PodSync ${{ needs.plan.outputs.version }}"
           git push origin "${{ needs.plan.outputs.tag }}"
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: release-assets
           merge-multiple: true
