@@ -114,8 +114,69 @@ pub struct TagBackup {
     pub created: String,
     pub description: String,
     pub entries: Vec<BackupEntry>,
+    /// Files other than tags that the change replaced or created (covers), so Undo can put the
+    /// old ones back.
+    #[serde(default)]
+    pub files: Vec<FileBackup>,
     #[serde(default)]
     pub undone: bool,
+}
+
+/// A file a change replaced (its old content is kept in the backup store) or created.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct FileBackup {
+    pub path: PathBuf,
+    /// The old content, as a file name inside `<id>.files/`; `None` when the file was new, which
+    /// Undo removes.
+    pub saved: Option<String>,
+}
+
+fn files_dir(backups: &Path, id: &str) -> PathBuf {
+    backups.join(format!("{id}.files"))
+}
+
+/// Starts a backup for a change to files other than tags. Nothing is written until `finish_files_backup`.
+pub fn begin_files_backup(description: &str) -> TagBackup {
+    TagBackup {
+        id: new_id(),
+        created: crate::log::stamp(SystemTime::now()).1,
+        description: description.to_string(),
+        entries: Vec::new(),
+        files: Vec::new(),
+        undone: false,
+    }
+}
+
+/// Copies `path` into the backup store, if it exists, before it is replaced.
+pub fn keep_file(backups: &Path, backup: &mut TagBackup, path: &Path) -> Result<()> {
+    if !path.exists() {
+        backup.files.push(FileBackup {
+            path: path.to_path_buf(),
+            saved: None,
+        });
+        return Ok(());
+    }
+    let dir = files_dir(backups, &backup.id);
+    std::fs::create_dir_all(&dir).map_err(|e| crate::io_err(dir.display(), e))?;
+    let name = format!("{}", backup.files.len());
+    std::fs::copy(path, dir.join(&name)).map_err(|e| crate::io_err(path.display(), e))?;
+    backup.files.push(FileBackup {
+        path: path.to_path_buf(),
+        saved: Some(name),
+    });
+    Ok(())
+}
+
+/// Writes the backup file; call once the first replaced file is kept.
+pub fn save_files_backup(backups: &Path, backup: &TagBackup) -> Result<()> {
+    crate::settings::write_json_atomic(&backup_file(backups, &backup.id), backup)
+}
+
+/// Forgets a backup (and its saved files) after nothing was changed.
+pub fn drop_backup(backups: &Path, id: &str) {
+    let _ = std::fs::remove_file(backup_file(backups, id));
+    let _ = std::fs::remove_dir_all(files_dir(backups, id));
 }
 
 fn open(path: &Path) -> Result<lofty::file::TaggedFile> {
@@ -552,6 +613,7 @@ pub fn apply_with_backup_run(
         created: crate::log::stamp(SystemTime::now()).1,
         description: description.to_string(),
         entries,
+        files: Vec::new(),
         undone: false,
     };
     // The backup is on disk before any file changes.
@@ -704,6 +766,26 @@ pub fn undo(backups: &Path, id: &str) -> Result<TagBackup> {
     let mut failed = Vec::new();
     for entry in &backup.entries {
         if let Err(e) = restore(&entry.path, &entry.before, entry.ipod) {
+            failed.push(e);
+        }
+    }
+    for file in &backup.files {
+        let result = match &file.saved {
+            Some(name) => {
+                let saved = files_dir(backups, &backup.id).join(name);
+                let part = file.path.with_extension("podsync-undo");
+                std::fs::copy(&saved, &part)
+                    .and_then(|_| std::fs::rename(&part, &file.path))
+                    .map_err(|e| crate::io_err(file.path.display(), e))
+            }
+            None => match std::fs::remove_file(&file.path) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                    Err(crate::io_err(file.path.display(), e))
+                }
+                _ => Ok(()),
+            },
+        };
+        if let Err(e) = result {
             failed.push(e);
         }
     }

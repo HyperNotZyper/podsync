@@ -250,16 +250,19 @@ pub fn run_checks(root: &Path, ipod: &Library, source: Option<&Library>) -> Vec<
         title: "Covers the iPod may show broken".into(),
         status: if bad.is_empty() { CheckStatus::Ok } else { CheckStatus::Warning },
         summary: if bad.is_empty() {
-            "All cover files are PNGs or baseline JPEGs of at most 320x320.".into()
+            "All cover files meet the known requirements (320x320, baseline, 4:2:0). The iPod may still reject one: see Cover Check.".into()
         } else {
-            format!("{} progressive or larger than 320x320.", count(bad.len(), "cover is", "covers are"))
+            format!("{} break the known requirements.", count(bad.len(), "cover", "covers"))
         },
-        detail: "Converting writes a new 320x320 baseline cover.jpg; the original stays next to it as <name>.original.".into(),
-        items: bad.iter().map(|(f, p)| format!("/Music/{f}/{}", p.file_name().unwrap_or_default().to_string_lossy())).collect(),
-        fix: (!bad.is_empty()).then(|| Fix {
-            action: "convert-covers".into(),
-            label: "Convert covers".into(),
-            confirm: Some(format!("Convert {}? The originals are kept as .original files.", count(bad.len(), "cover", "covers"))),
+        detail: "A cover is fine only when it is exactly 320x320, baseline, 4:2:0, 8-bit, without restart markers or extra metadata. Passing does not prove that the iPod accepts it; Cover Check also reads the Folder Sync log. Fixing writes a new cover.jpg from the picture in your music folder; the old file goes into Undo.".into(),
+        items: bad
+            .iter()
+            .map(|(f, p, why)| format!("/Music/{f}/{}: {}", p.file_name().unwrap_or_default().to_string_lossy(), why.join(", ")))
+            .collect(),
+        fix: Some(Fix {
+            action: "open-cover-check".into(),
+            label: "Open Cover Check".into(),
+            confirm: None,
         }),
         more_fixes: Vec::new(),
     });

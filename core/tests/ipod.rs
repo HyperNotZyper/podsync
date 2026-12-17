@@ -11,7 +11,7 @@ use podsync_core::cache::ScanCache;
 use podsync_core::checks::{run_checks, CheckStatus};
 use podsync_core::device::inspect;
 use podsync_core::fixes::{
-    apply_moves, convert_cover, plan_missing_covers, plan_sort_loose, remove_album, write_covers,
+    apply_moves, plan_missing_covers, plan_sort_loose, remove_album, write_covers,
 };
 use podsync_core::library::{scan_ipod, Library};
 use std::path::Path;
@@ -148,7 +148,7 @@ fn makes_missing_covers_from_embedded_art() {
 }
 
 #[test]
-fn converts_unsafe_covers_and_keeps_the_original() {
+fn a_progressive_cover_is_reported_with_reasons_and_fixed_with_undo() {
     let dir = tempfile::tempdir().unwrap();
     let root = fake_ipod(dir.path());
     let folder = root.join("Music/Album");
@@ -164,13 +164,42 @@ fn converts_unsafe_covers_and_keeps_the_original() {
     let original = progressive_jpeg(1200, 1200);
     std::fs::write(folder.join("folder.jpg"), &original).unwrap();
     assert_eq!(status(&root, "cover-format"), CheckStatus::Warning);
-    let new = convert_cover(&folder.join("folder.jpg")).unwrap();
-    assert_eq!(new, folder.join("cover.jpg"));
-    assert_eq!(
-        std::fs::read(folder.join("folder.jpg.original")).unwrap(),
-        original
+    let check = run_checks(&root, &scan(&root), None)
+        .into_iter()
+        .find(|c| c.id == "cover-format")
+        .unwrap();
+    assert!(
+        check.items[0].contains("/Music/Album/folder.jpg: progressive, not 320"),
+        "{:?}",
+        check.items
     );
+    assert_eq!(check.fix.unwrap().action, "open-cover-check");
+
+    let lib = scan(&root);
+    let request = podsync_core::coverfix::CoverRequest {
+        album_id: lib.albums[0].id.clone(),
+        profile: podsync_core::cover::Profile::A,
+        rewrite: false,
+        force: false,
+    };
+    let plan = podsync_core::coverfix::plan_cover_fixes(&lib, None, &[request]);
+    let backups = dir.path().join("backups");
+    let report = podsync_core::coverfix::apply_cover_fixes(
+        &plan,
+        &backups,
+        None,
+        &std::sync::atomic::AtomicBool::new(false),
+        &mut |_| {},
+        &mut |_, _, _| {},
+    );
+    assert_eq!(report.done, 1, "{:?}", report.errors);
+    // Written in place under the old name, so it still wins in Folder Sync's order.
+    assert!(podsync_core::cover::shows_well(
+        &std::fs::read(folder.join("folder.jpg")).unwrap()
+    ));
     assert_eq!(status(&root, "cover-format"), CheckStatus::Ok);
+    podsync_core::tags::undo(&backups, &report.backup.unwrap().id).unwrap();
+    assert_eq!(std::fs::read(folder.join("folder.jpg")).unwrap(), original);
 }
 
 #[test]

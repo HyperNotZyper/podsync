@@ -791,44 +791,56 @@ pub fn apply_fixes(
 
     if let Some(kind) = cover {
         if !report.cancelled {
-            let result = if kind == "cover" {
-                let source = default_cover(album)
-                    .or_else(|| {
-                        plan.source_cover
-                            .as_ref()
-                            .map(|p| CoverSource::File { path: p.clone() })
-                    })
-                    .ok_or("No picture was found to make a cover from.");
-                source
-                    .map_err(|e| e.to_string())
-                    .and_then(|s: CoverSource| fixes::set_ipod_cover(album, s, false))
+            let problem = if kind == "cover" {
+                "no-cover"
             } else {
-                album
-                    .cover_file
-                    .as_ref()
-                    .ok_or_else(|| "The album has no cover file.".to_string())
-                    .and_then(|f| fixes::convert_cover(f).map(|_| true))
+                "cover-unsafe"
             };
-            match result {
-                Ok(true) => {
-                    report.covers += 1;
-                    report.files_changed += 1;
-                    report.done.push("Wrote cover.jpg".into());
-                    log(format!(
-                        "Fixed the cover of /Music/{}.",
-                        album.folder.clone().unwrap_or_default()
-                    ));
+            // The picture comes from the music folder first, then from the iPod (see coverfix).
+            let ipod_lib = crate::library::Library {
+                albums: vec![album.clone()],
+                root: root.to_path_buf(),
+                ..Default::default()
+            };
+            let music_lib = plan.source_cover.as_ref().map(|p| {
+                let mut a = album.clone();
+                a.tracks.clear();
+                a.cover_file = Some(p.clone());
+                crate::library::Library {
+                    albums: vec![a],
+                    ..Default::default()
                 }
-                Ok(false) => report
-                    .not_done
-                    .push("cover.jpg was already there and was kept".into()),
-                Err(e) => {
-                    report.errors.push(e);
-                    failed.insert(if kind == "cover" {
-                        "no-cover"
-                    } else {
-                        "cover-unsafe"
-                    });
+            });
+            let request = crate::coverfix::CoverRequest {
+                album_id: album.id.clone(),
+                profile: crate::cover::Profile::A,
+                rewrite: false,
+                force: true,
+            };
+            let cplan =
+                crate::coverfix::plan_cover_fixes(&ipod_lib, music_lib.as_ref(), &[request]);
+            if cplan.items.is_empty() {
+                report.errors.push(cplan.skipped.join(" "));
+                failed.insert(problem);
+            } else {
+                let out = crate::coverfix::apply_cover_fixes(
+                    &cplan,
+                    backups,
+                    report.backup.take(),
+                    cancel,
+                    log,
+                    &mut |_, _, _| {},
+                );
+                report.backup = out.backup;
+                report.covers += out.done;
+                report.files_changed += out.done;
+                report.errors.extend(out.errors.iter().cloned());
+                if out.done > 0 {
+                    report
+                        .done
+                        .push("Wrote cover.jpg (the old one is in Undo)".into());
+                } else {
+                    failed.insert(problem);
                 }
             }
         }

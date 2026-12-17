@@ -143,6 +143,9 @@ impl AppPaths {
     pub fn tag_backups_dir(&self) -> PathBuf {
         self.data.join("tag-backups")
     }
+    pub fn cover_state_file(&self) -> PathBuf {
+        self.data.join("covers.json")
+    }
     pub fn scan_cache_file(&self) -> PathBuf {
         self.cache.join("scan-cache.json")
     }

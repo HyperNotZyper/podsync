@@ -91,16 +91,22 @@ pub fn plan_missing_covers(ipod: &Library) -> Vec<PlannedCover> {
         .collect()
 }
 
-/// Cover files on the iPod that are progressive, not JPEG or too large.
-pub fn unsafe_covers(ipod: &Library) -> Vec<(String, PathBuf)> {
+/// Cover files on the iPod that break a known requirement (see docs/covers.md), with the reasons
+/// in plain words: (folder, file, reasons).
+pub fn unsafe_covers(ipod: &Library) -> Vec<(String, PathBuf, Vec<String>)> {
     ipod.albums
         .iter()
         .filter_map(|a| {
             let file = a.cover_file.as_ref()?;
-            let safe = std::fs::read(file)
-                .ok()
-                .is_some_and(|b| cover::shows_well(&b));
-            (!safe).then(|| (a.folder.clone().unwrap_or_default(), file.clone()))
+            let reasons = match std::fs::read(file) {
+                Ok(bytes) => cover::cover_reasons(&bytes)
+                    .into_iter()
+                    .map(|r| r.text)
+                    .collect(),
+                Err(_) => vec!["the file cannot be read".to_string()],
+            };
+            (!reasons.is_empty())
+                .then(|| (a.folder.clone().unwrap_or_default(), file.clone(), reasons))
         })
         .collect()
 }
@@ -117,32 +123,6 @@ pub fn write_covers(covers: &[PlannedCover]) -> (usize, Vec<String>) {
         }
     }
     (done, errors)
-}
-
-/// Converts a cover the iPod may show broken. The original is kept as
-/// `<name>.original` (which Folder Sync ignores); the new cover.jpg takes its place.
-pub fn convert_cover(file: &Path) -> Result<PathBuf> {
-    let data = std::fs::read(file).map_err(|e| crate::io_err(file.display(), e))?;
-    let jpeg = cover::to_ipod_jpeg(&data)?;
-    let mut keep = file.with_file_name(format!(
-        "{}.original",
-        file.file_name().unwrap_or_default().to_string_lossy()
-    ));
-    let mut n = 2;
-    while keep.exists() {
-        keep = file.with_file_name(format!(
-            "{}.original{n}",
-            file.file_name().unwrap_or_default().to_string_lossy()
-        ));
-        n += 1;
-    }
-    rename_no_replace(file, &keep).map_err(|e| crate::io_err(file.display(), e))?;
-    let dest = file.with_file_name("cover.jpg");
-    crate::sync::write_new(&dest, &jpeg).map_err(|e| {
-        let _ = rename_no_replace(&keep, file);
-        crate::io_err(dest.display(), e)
-    })?;
-    Ok(dest)
 }
 
 /// Sets a chosen image as an iPod album's cover.jpg. `replace` must come

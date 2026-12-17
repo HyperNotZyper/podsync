@@ -60,7 +60,11 @@ fn extracts_the_front_cover_over_other_pictures() {
     let out = podsync_core::cover::to_ipod_jpeg(&front).unwrap();
     let facts = inspect_jpeg(&out).unwrap();
     assert!(facts.baseline && facts.is_420());
-    assert_eq!((facts.width, facts.height), (320, 248));
+    assert_eq!(
+        (facts.width, facts.height),
+        (320, 320),
+        "cropped to a square"
+    );
 }
 
 fn track(dir: &std::path::Path, name: &str, album: &str, aa: Option<&str>, comp: bool, n: u32) {

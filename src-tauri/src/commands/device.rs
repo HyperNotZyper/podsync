@@ -69,7 +69,10 @@ pub async fn extension_status(
 pub async fn run_fix(app: AppHandle, root: PathBuf, action: String) -> Result<String, String> {
     blocking(move || {
         let state = app.state::<AppState>();
-        let _writing = state.writing.try_lock().map_err(|_| "Another task is still running.")?;
+        let _writing = state
+            .writing
+            .try_lock()
+            .map_err(|_| "Another task is still running.")?;
         let lib = lock(&state.ipod)?
             .clone()
             .filter(|l| l.root == root)
@@ -91,24 +94,19 @@ pub async fn run_fix(app: AppHandle, root: PathBuf, action: String) -> Result<St
                 }
                 (format!("Made {done} covers."), errors)
             }
-            "convert-covers" => {
-                let mut errors = Vec::new();
-                let mut done = 0;
-                for (folder, file) in fixes::unsafe_covers(&lib) {
-                    match fixes::convert_cover(&file) {
-                        Ok(_) => {
-                            done += 1;
-                            log(&app, format!("Converted the cover of /Music/{folder}; the original is kept as .original."));
-                        }
-                        Err(e) => errors.push(e),
-                    }
-                }
-                (format!("Converted {done} covers."), errors)
-            }
             "remove-unplayable" => {
-                let paths: Vec<PathBuf> = fixes::unplayable_on_ipod(&lib).iter().map(|t| t.path.clone()).collect();
+                let paths: Vec<PathBuf> = fixes::unplayable_on_ipod(&lib)
+                    .iter()
+                    .map(|t| t.path.clone())
+                    .collect();
                 for p in &paths {
-                    log(&app, format!("Removing {} from the iPod (the iPod cannot play it).", p.display()));
+                    log(
+                        &app,
+                        format!(
+                            "Removing {} from the iPod (the iPod cannot play it).",
+                            p.display()
+                        ),
+                    );
                 }
                 let (done, errors) = fixes::remove_tracks(&root, &paths);
                 let mut cache = lock(&state.cache)?;
@@ -128,17 +126,34 @@ pub async fn run_fix(app: AppHandle, root: PathBuf, action: String) -> Result<St
                 if edits.is_empty() {
                     ("No track numbers to fix.".to_string(), Vec::new())
                 } else {
-                    let backup = podsync_core::tags::apply_with_backup(&edits, &state.paths.tag_backups_dir(), "Track numbers from file names")?; // on the iPod
+                    let backup = podsync_core::tags::apply_with_backup(
+                        &edits,
+                        &state.paths.tag_backups_dir(),
+                        "Track numbers from file names",
+                    )?; // on the iPod
                     let mut cache = lock(&state.cache)?;
                     for (p, _) in &edits {
                         cache.forget(p);
                     }
-                    (format!("Wrote track numbers for {} songs (backup {}; undo it in the Library).", edits.len(), backup.id), Vec::new())
+                    (
+                        format!(
+                            "Wrote track numbers for {} songs (backup {}; undo it in the Library).",
+                            edits.len(),
+                            backup.id
+                        ),
+                        Vec::new(),
+                    )
                 }
             }
             "rename-artworkdb" => {
                 let target = artwork::rename_artwork_db(&root)?;
-                (format!("Renamed ArtworkDB to {}.", target.file_name().unwrap_or_default().to_string_lossy()), Vec::new())
+                (
+                    format!(
+                        "Renamed ArtworkDB to {}.",
+                        target.file_name().unwrap_or_default().to_string_lossy()
+                    ),
+                    Vec::new(),
+                )
             }
             other => return Err(format!("Unknown fix {other}.")),
         };
@@ -149,7 +164,10 @@ pub async fn run_fix(app: AppHandle, root: PathBuf, action: String) -> Result<St
         if errors.is_empty() {
             Ok(message)
         } else {
-            Err(format!("{message} {} problems; see the Sync Log.", errors.len()))
+            Err(format!(
+                "{message} {} problems; see the Sync Log.",
+                errors.len()
+            ))
         }
     })
     .await
