@@ -559,7 +559,7 @@ mod win {
                 return Err(format!("Windows would not dismount drive {letter}:."));
             }
             let allow = PREVENT_MEDIA_REMOVAL {
-                PreventMediaRemoval: false,
+                PreventMediaRemoval: 0,
             };
             control(handle, IOCTL_STORAGE_MEDIA_REMOVAL, Some(&allow));
             if !control(handle, IOCTL_STORAGE_EJECT_MEDIA, None) {
