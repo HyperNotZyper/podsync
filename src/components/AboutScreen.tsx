@@ -1,5 +1,5 @@
 import React from "react";
-import appIcon from "../assets/appicon.svg";
+import appIcon from "../../assets/logo.svg";
 import { backend, backendAvailable, errorText } from "../lib/backend";
 import type { AboutInfo } from "../lib/types";
 import { Button } from "./ui/Button";

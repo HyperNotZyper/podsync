@@ -1,3 +1,6 @@
+> [!WARNING]
+> **Written by AI.** PodSync's code is written by AI (Anthropic's Claude, through Claude Code). The maintainer tests it on a real iPod and reviews the changes before they are merged, but it has not been independently audited, and it has only been tested on one iPod Classic (120 GB, MB562) with RepriseOS, on Linux. It is built to never write the iPod's music database and to ask before it changes or deletes anything, but bugs are possible. Use it at your own risk and keep a backup of your music and your iPod. PodSync is unofficial and not affiliated with or endorsed by Apple, RepriseOS or Anthropic.
+
 <p align="center"><img src="assets/logo.png" alt="PodSync logo" width="128" height="128"></p>
 
 # PodSync
@@ -9,10 +12,57 @@ extensions, plus the format extensions your music needs (see below). It copies a
 music folders into `/Music/<Album>/` on the iPod, writes a cover the iPod can show, fixes tags that
 would split an album, and ejects the iPod safely so Folder Sync can import the music.
 
-> **Note:** PodSync was written by AI (Claude). I direct the design, review the code and test it on real hardware, but treat it like any young project: back up your iPod's Music folder before syncing. Bug reports and pull requests are welcome.
-
 PodSync never touches `iPod_Control/iTunes` and never builds an iTunesDB: Folder Sync does that
 from `/Music` when you eject, or when you choose Settings › Folder Sync on the iPod.
+
+## Features
+
+**Copying music**
+- Copies albums into `/Music/<Album>/` on the iPod for RepriseOS Folder Sync, with FAT32-safe
+  names, after a preview of every copy, cover and tag change. Each copy is checked against the
+  original (size and SHA-256). One song or a few songs of an album can be added on their own.
+- Reads FLAC, Opus, Vorbis, WavPack and hi-res WAV/AIFF (plus MP3 and M4A/M4B/MP4 files, which the
+  iPod plays natively), and checks per file what the iPod can play.
+- Writes `cover.jpg` (320×320, baseline, 4:2:0) from the picture in the music folder or from the art
+  inside the files.
+- Takes the track order from file names when the TRACKNUMBER tag is missing and the names are clear.
+
+**Songs the iPod cannot play, or plays at a battery cost**
+- Hi-res files above what the iPod handles can be converted on the iPod copy: **Make it playable**
+  or **Save battery** (16-bit FLAC at 44.1 or 48 kHz). **Lower quality to save battery…** rebuilds
+  songs from the ORIGINALS in your music folder. No ffmpeg or sox is needed.
+
+**Fixing what is on the iPod**
+- **Library** with the tabs Albums, Songs and Issues (and an artist list), quality on every album and
+  song, and a Fix dialog per album: track numbers, merging albums that the iPod would
+  show twice, mixed covers, missing covers, unplayable songs. Tag changes are backed up and have
+  Undo; **Edit tags…** opens the tag editor.
+- **Fix all** (Issues tab) fixes every album that can be fixed without your decision, with one
+  preview and one confirmation; **Undo all** puts the batch back where an Undo exists.
+- **Cover Check** and **Fix covers**: checks every cover against the known requirements, reads
+  `Reprise/FolderSync.log` (read-only) for covers the iPod rejected, and rewrites covers from the
+  original picture with Undo.
+
+**Device**
+- Every RepriseOS extension on its own row (installed or missing, with how many songs on this iPod
+  and in your music folder need it), health checks, and `PODSYNC_SIMULATE_MISSING_EXTENSIONS` to
+  try a missing extension without touching the iPod.
+- Mount and eject through udisks2 on Linux (no sudo, never fsck or format).
+
+**While it works**
+- Progress, time left, **Cancel**, and a Sync Log of everything PodSync did.
+
+**What PodSync does NOT do**
+- It never writes the iTunesDB or the artwork database, and never writes in `iPod_Control/iTunes`.
+- It never installs RepriseOS extensions: use the
+  [RepriseOS Installer](https://github.com/RepriseOS/installer).
+- It never changes the original files in your music folder.
+- It never overwrites or deletes without asking first.
+
+## Platforms
+
+Only **Linux (Arch / CachyOS with KDE)** has been tried on real hardware. **Windows** builds in CI
+(NSIS and MSI installers) but has not been run on a real machine. There is no macOS build.
 
 ## Made for RepriseOS
 
@@ -34,6 +84,18 @@ Download the file for your system from the [Releases page](https://github.com/Hy
 | Fedora | `podsync-*.rpm` | `sudo dnf install ./podsync-*.rpm` |
 | Arch / CachyOS | `podsync-*.pkg.tar.zst` | `sudo pacman -U podsync-*.pkg.tar.zst` |
 | Any Linux | `.AppImage` | `chmod +x PodSync*.AppImage && ./PodSync*.AppImage` |
+
+**Windows.** Run the `.exe` (installs for your user only) or the `.msi`. Not tried on a real machine.
+
+**Debian / Ubuntu.** `sudo apt install ./podsync_*.deb` (pulls in the web view and GTK, recommends
+`udisks2`).
+
+**Fedora.** `sudo dnf install ./podsync-*.rpm`.
+
+**Arch / CachyOS.** `sudo pacman -U podsync-*.pkg.tar.zst` (`udisks2` is optional). This is the one
+tried on real hardware.
+
+**Any Linux.** The `.AppImage`: `chmod +x PodSync*.AppImage && ./PodSync*.AppImage`.
 
 The packages install the program, the menu entry (`podsync.desktop`) and the icon, so KDE and GNOME
 show PodSync with its own icon. Remove it with `sudo apt remove podsync`, `sudo dnf remove podsync`
@@ -111,6 +173,46 @@ them: use the [RepriseOS Installer](https://github.com/RepriseOS/installer). The
 "RepriseOS extensions" check says which ones your music needs and which are missing. Then connect
 the iPod, open PodSync, pick your music folder and choose what to sync; you always see a preview
 before anything is copied.
+
+## Project status
+
+PodSync 1.0 is the first release. It works on the maintainer's iPod Classic (120 GB, MB562) with
+RepriseOS on Linux. Treat it as young software: back up your music and your iPod first.
+
+## Known limitations
+
+- Tested on one iPod and one operating system (see Platforms).
+- PodSync cannot see what the iPod screen shows. *OK* in Cover Check means the file meets the known
+  requirements and the Folder Sync log did not reject it; check a few covers on the iPod itself.
+  What the iPod really accepts is not fully known (see [docs/covers.md](docs/covers.md)).
+- The Folder Sync log has no timestamps, so PodSync only says "from the last Folder Sync run".
+- Conversions have no Undo (the original stays in your music folder).
+- The `.rvx` extension file names are the ones PodSync has used from the start; the RepriseOS
+  repository confirms the extension ids but not the file names.
+- Mount and eject on real hardware (matching the iPod by USB vendor "Apple" and model "iPod…") is
+  only confirmed on the maintainer's iPod.
+
+## FAQ
+
+**Does PodSync work with stock Apple firmware or iTunes?** No. It prepares files for RepriseOS
+Folder Sync and never writes an iTunesDB.
+
+**Does it install the extensions?** No. Use the RepriseOS Installer.
+
+**Will it change my music folder?** No. Only copies on the iPod change, and the originals are what
+conversions are rebuilt from.
+
+**Something went wrong with a fix. Can I go back?** Tag and cover fixes have Undo (and Fix all has
+Undo all). Conversions do not; sync the album again from your music folder.
+
+**A song shows 0:00.** The extension for its format is missing on the iPod. The Device screen says
+which one.
+
+## How PodSync is made
+
+PodSync's code is written by AI (Claude, through Claude Code). The maintainer tests it on a real
+iPod, reads the changes and decides what is pushed. The tests run in CI on Linux and Windows. There
+is no separate review or audit procedure beyond that.
 
 ## Releases and versions
 
@@ -271,5 +373,5 @@ GNU General Public License v3.0, like the installer. See [COPYING](COPYING). The
 comes from the RepriseOS Installer; the rest of the icon and the other icons are drawn for PodSync.
 
 PodSync is an unofficial companion tool. It is not affiliated with or endorsed by the RepriseOS
-project, and it works with RepriseOS and Folder Sync only. It was written with the help of AI
-(Claude); see the note at the top.
+project, and it works with RepriseOS and Folder Sync only. It was written by AI; see the note at
+the top, and [CONTRIBUTING.md](CONTRIBUTING.md) if you want to help.
