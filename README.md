@@ -80,7 +80,7 @@ Download the file for your system from the [Releases page](https://github.com/Hy
 | Windows | `.exe` (installer) or `.msi` | Double-click it. |
 | Debian / Ubuntu | `podsync_*.deb` | `sudo apt install ./podsync_*.deb` |
 | Fedora | `podsync-*.rpm` | `sudo dnf install ./podsync-*.rpm` |
-| Arch / CachyOS | `podsync-*.pkg.tar.zst` | `sudo pacman -U podsync-*.pkg.tar.zst` |
+| Arch | `podsync-*.pkg.tar.zst` | `sudo pacman -U podsync-*.pkg.tar.zst` |
 | Any Linux | `.AppImage` | `chmod +x PodSync*.AppImage && ./PodSync*.AppImage` |
 
 **Windows.** Run the `.exe` (installs for your user only) or the `.msi`. Not tried on a real machine.
@@ -90,7 +90,7 @@ Download the file for your system from the [Releases page](https://github.com/Hy
 
 **Fedora.** `sudo dnf install ./podsync-*.rpm`.
 
-**Arch / CachyOS.** `sudo pacman -U podsync-*.pkg.tar.zst` (`udisks2` is optional). This is the one
+**Arch.** `sudo pacman -U podsync-*.pkg.tar.zst` (`udisks2` is optional). This is the one
 tried on real hardware.
 
 **Any Linux.** The `.AppImage`: `chmod +x PodSync*.AppImage && ./PodSync*.AppImage`.
@@ -101,7 +101,7 @@ or `sudo pacman -R podsync`. On Linux, `udisks2` is used to mount and eject the 
 
 ### Build it yourself
 
-On Arch / CachyOS, from a checkout:
+On Arch, from a checkout:
 
 ```sh
 cd packaging/arch && makepkg -si
@@ -144,7 +144,7 @@ ffmpeg, flac or sox is needed.
 | --- | --- | --- |
 | Web view | `webkit2gtk-4.1` | WebView2 (already part of Windows 10/11; the installer fetches it if missing) |
 | Mount and eject the iPod (optional) | `udisks2` | nothing |
-| Arch / CachyOS | `sudo pacman -S webkit2gtk-4.1 gtk3 udisks2` | |
+| Arch | `sudo pacman -S webkit2gtk-4.1 gtk3 udisks2` | |
 | Debian / Ubuntu | `sudo apt install libwebkit2gtk-4.1-0 libgtk-3-0 udisks2` | |
 | Fedora | `sudo dnf install webkit2gtk4.1 gtk3 udisks2` | |
 | Windows | | `winget install Microsoft.EdgeWebView2Runtime` |
@@ -158,7 +158,7 @@ The `.deb` and `.rpm` packages pull in the web view and GTK themselves and recom
 | Toolchain | Rust (stable), Node.js 22+, pnpm | Rust (stable), Node.js 22+, pnpm |
 | Tauri libraries | webkit2gtk-4.1, GTK 3, librsvg, libayatana-appindicator, patchelf, a C compiler | Visual Studio Build Tools (C++ workload), WebView2 |
 | Installers | `rpm` and `libfuse2` for the AppImage | NSIS and WiX (Tauri downloads them) |
-| Arch / CachyOS | `sudo pacman -S --needed base-devel rust nodejs pnpm webkit2gtk-4.1 gtk3 librsvg libayatana-appindicator patchelf udisks2` | |
+| Arch | `sudo pacman -S --needed base-devel rust nodejs pnpm webkit2gtk-4.1 gtk3 librsvg libayatana-appindicator patchelf udisks2` | |
 | Debian / Ubuntu | `sudo apt install build-essential libwebkit2gtk-4.1-dev libgtk-3-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev libudev-dev patchelf rpm libfuse2 nodejs npm && npm i -g pnpm` | |
 | Fedora | `sudo dnf install @development-tools webkit2gtk4.1-devel gtk3-devel openssl-devel librsvg2-devel libayatana-appindicator-gtk3-devel patchelf rpm-build nodejs && npm i -g pnpm` | |
 | Windows | | `winget install Rustlang.Rustup OpenJS.NodeJS pnpm.pnpm Microsoft.VisualStudio.2022.BuildTools Microsoft.EdgeWebView2Runtime` |
