@@ -63,4 +63,60 @@ describe("Device", () => {
     expect(await screen.findByRole("button", { name: "Choose iPod…" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Eject safely" })).not.toBeInTheDocument();
   });
+
+  it("lists every extension and warns about music whose extension is missing", async () => {
+    const row = (id: string, name: string, installed: boolean, songs = 0) => ({
+      id,
+      name,
+      file: `${id}.rvx`,
+      neededFor: `needed for ${id}`,
+      installed,
+      simulated: false,
+      songs,
+    });
+    await renderApp("device", {
+      handlers: {
+        extension_status: () => ({
+          rows: [
+            row("folder-sync", "Folder Sync", true),
+            row("codec", "Codec (shared library)", false),
+            row("flac", "FLAC", true),
+            row("hires-wav", "Hi-Res WAV/AIFF", false, 4),
+          ],
+          simulation: { missing: [], unknown: [], validIds: [] },
+        }),
+      },
+    });
+    const list = await screen.findByRole("list", { name: "RepriseOS extensions" });
+    expect(within(list).getByText("FLAC").closest("li")).toHaveTextContent("Installed");
+    expect(within(list).getByText("Hi-Res WAV/AIFF").closest("li")).toHaveTextContent("Missing");
+    expect(screen.getByText(/4 songs need the Hi-Res WAV\/AIFF extension/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Codec is missing although a format extension is installed/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Simulating missing extensions/)).toBeNull();
+  });
+
+  it("shows a yellow banner while missing extensions are simulated", async () => {
+    await renderApp("device", {
+      handlers: {
+        extension_status: () => ({
+          rows: [
+            {
+              id: "opus",
+              name: "Opus",
+              file: "opus.rvx",
+              neededFor: "needed for Opus files",
+              installed: false,
+              simulated: true,
+              songs: 0,
+            },
+          ],
+          simulation: { missing: ["opus"], unknown: [], validIds: [] },
+        }),
+      },
+    });
+    expect(await screen.findByText(/Simulating missing extensions: opus/)).toBeInTheDocument();
+    expect(screen.getByText(/Missing \(simulated\)/)).toBeInTheDocument();
+  });
 });

@@ -34,6 +34,36 @@ pub async fn device_checks(app: AppHandle, root: PathBuf) -> Result<Vec<Check>, 
     .await
 }
 
+/// Every RepriseOS extension, whether it is installed, and what needs it. Read-only. When
+/// `PODSYNC_SIMULATE_MISSING_EXTENSIONS` is set, the named ones show as missing.
+#[tauri::command]
+pub async fn extension_status(
+    app: AppHandle,
+    root: PathBuf,
+) -> Result<podsync_core::extensions::Status, String> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let ipod = lock(&state.ipod)?.clone();
+        let source = lock(&state.source)?.clone();
+        let libraries: Vec<&podsync_core::library::Library> =
+            ipod.iter().chain(source.iter()).collect();
+        let needed = podsync_core::checks::needed_extensions(&root, &libraries);
+        let songs = |id: &str| {
+            needed
+                .iter()
+                .find(|n| n.id == id)
+                .map(|n| n.songs)
+                .unwrap_or(0)
+        };
+        Ok(podsync_core::extensions::status(
+            &root,
+            podsync_core::extensions::simulation(),
+            &songs,
+        ))
+    })
+    .await
+}
+
 /// Runs the fix of a check. The GUI asks first where a fix moves or renames files.
 #[tauri::command]
 pub async fn run_fix(app: AppHandle, root: PathBuf, action: String) -> Result<String, String> {

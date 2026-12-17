@@ -42,20 +42,10 @@ pub struct Check {
     pub more_fixes: Vec<Fix>,
 }
 
-fn normalize(name: &str) -> String {
-    name.to_lowercase().replace(['_', ' '], "-")
-}
-
-/// The extension ids with an .rvx file in /Reprise/Extensions.
+/// The extension ids with an .rvx file in /Reprise/Extensions (lower case, no dashes), less any
+/// that `PODSYNC_SIMULATE_MISSING_EXTENSIONS` pretends are missing.
 pub fn installed_extensions(root: &Path) -> BTreeSet<String> {
-    std::fs::read_dir(root.join("Reprise/Extensions"))
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| e.file_name().to_string_lossy().into_owned())
-        .filter(|n| n.to_lowercase().ends_with(".rvx") && !n.starts_with("._"))
-        .map(|n| normalize(&n[..n.len() - 4]).replace('-', ""))
-        .collect()
+    crate::extensions::installed(root)
 }
 
 /// One extension the music needs, with how many songs need it.
@@ -97,7 +87,10 @@ pub fn needed_extensions(root: &Path, libraries: &[&Library]) -> Vec<Needed> {
         songs: 0,
         installed: false,
     }];
-    if total > 0 {
+    let format_installed = FORMAT_EXTENSIONS
+        .iter()
+        .any(|(id, _)| crate::extensions::has(&installed, id));
+    if total > 0 || format_installed {
         out.push(Needed {
             id: "codec",
             name: "Codec",
@@ -116,7 +109,7 @@ pub fn needed_extensions(root: &Path, libraries: &[&Library]) -> Vec<Needed> {
         }
     }
     for n in &mut out {
-        n.installed = installed.contains(&n.id.replace('-', ""));
+        n.installed = crate::extensions::has(&installed, n.id);
     }
     out
 }
@@ -145,9 +138,27 @@ pub fn run_checks(root: &Path, ipod: &Library, source: Option<&Library>) -> Vec<
                 names(&needed.iter().collect::<Vec<_>>())
             )
         } else {
-            format!("Missing: {}.", names(&missing))
+            let list = missing
+                .iter()
+                .map(|n| match n.songs {
+                    0 => n.name.to_string(),
+                    k => format!("{} ({})", n.name, count(k, "song", "songs")),
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
+            let have = installed_extensions(root);
+            let codec_alone = missing.iter().any(|n| n.id == "codec")
+                && FORMAT_EXTENSIONS.iter().any(|(id, _)| crate::extensions::has(&have, id));
+            format!(
+                "Missing: {list}.{}",
+                if codec_alone {
+                    " Codec is missing although a format extension is installed: those formats cannot play without it."
+                } else {
+                    ""
+                }
+            )
         },
-        detail: "Folder Sync builds the iPod's library from /Music. Opus, Vorbis, WavPack, Hi-Res WAV/AIFF and FLAC each play through their own extension and Codec, the library they share. Without it a song of that format shows in the library but stays at 0:00. Install missing extensions with the RepriseOS Installer under Apps & Extensions; PodSync does not install anything itself.".into(),
+        detail: "Folder Sync builds the iPod's library from /Music. Opus, Vorbis, WavPack, Hi-Res WAV/AIFF and FLAC each play through their own extension and Codec, the library they share. Without it a song of that format shows in the library but stays at 0:00. Get missing extensions from repriseos.com and install them with the RepriseOS Installer under Apps & Extensions; PodSync does not install anything itself.".into(),
         items: needed
             .iter()
             .map(|n| {

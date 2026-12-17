@@ -213,6 +213,10 @@ Without that extension a song stays at 0:00; the Device screen lists what your m
 
 All of them also need `codec.rvx` and `folder-sync.rvx`.
 
+The Device screen lists each extension (Folder Sync, Codec, FLAC, Opus, Vorbis, WavPack, Hi-Res WAV/AIFF) as Installed or Missing, with what it is needed for. PodSync installs nothing; get extensions from [repriseos.com](https://repriseos.com). The `.rvx` file names above are the ones PodSync has used from the start; the RepriseOS extensions repository confirms the ids but not the file names.
+
+To try a missing extension without touching your iPod, set `PODSYNC_SIMULATE_MISSING_EXTENSIONS=hires-wav,opus` (ids as above) before starting PodSync: only the detection pretends they are missing, and a yellow banner says so. `scripts/make-fake-ipod.sh [folder] [--without id,id]` builds a throw-away fake iPod folder you can open with **Choose iPod…**.
+
 Existing files are never overwritten, and nothing is deleted without your confirmation.
 
 ### Files

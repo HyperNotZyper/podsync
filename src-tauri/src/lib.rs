@@ -46,6 +46,7 @@ pub fn run() {
             device::list_devices,
             device::device_info,
             device::device_checks,
+            device::extension_status,
             device::run_fix,
             device::convert_unplayable,
             device::eject,

@@ -13,6 +13,7 @@ import { IpodIcon } from "../ui/IpodIcon";
 import { DeviceCard } from "./DeviceCard";
 import { DeviceChecks } from "./DeviceChecks";
 import { EjectPanel } from "./EjectPanel";
+import { ExtensionsPanel } from "./ExtensionsPanel";
 
 interface DeviceScreenProps {
   onBack: () => void;
@@ -69,6 +70,8 @@ export function DeviceScreen({ onBack, onOpenLibraryIssues }: DeviceScreenProps)
             </fieldset>
           )}
           <DeviceCard device={device} />
+          <h2 className="sidebar-heading mt-7 mb-2">RepriseOS extensions</h2>
+          <ExtensionsPanel />
           <h2 className="sidebar-heading mt-7 mb-1">Health checks</h2>
           <DeviceChecks onOpenLibraryIssues={onOpenLibraryIssues} />
           <h2 className="sidebar-heading mt-7 mb-2">When an iPod is plugged in</h2>

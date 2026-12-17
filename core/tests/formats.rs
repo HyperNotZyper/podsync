@@ -443,7 +443,7 @@ fn extension_check_follows_the_formats_in_the_music() {
     opus(&root.join("Music/O/1.opus"), tags("1", "O"), 2);
     let check = ext(None);
     assert_eq!(check.status, CheckStatus::Warning);
-    assert_eq!(check.summary, "Missing: Opus.");
+    assert_eq!(check.summary, "Missing: Opus (1 song).");
     assert!(
         check.items.contains(
             &"Opus: not found: these songs stay at 0:00 (1 song on the iPod or in your music)"
@@ -470,7 +470,7 @@ fn extension_check_follows_the_formats_in_the_music() {
     let lib = scan(&source, false);
     assert_eq!(
         ext(Some(&lib)).summary,
-        "Missing: Opus, WavPack, Hi-Res WAV/AIFF."
+        "Missing: Opus (1 song), WavPack (1 song), Hi-Res WAV/AIFF (1 song)."
     );
     for id in ["opus", "wavpack", "hires-wav"] {
         std::fs::write(root.join(format!("Reprise/Extensions/{id}.rvx")), b"RVX").unwrap();
@@ -479,7 +479,11 @@ fn extension_check_follows_the_formats_in_the_music() {
 
     // Without Codec none of them plays.
     std::fs::remove_file(root.join("Reprise/Extensions/codec.rvx")).unwrap();
-    assert_eq!(ext(Some(&lib)).summary, "Missing: Codec.");
+    let summary = ext(Some(&lib)).summary;
+    assert!(
+        summary.starts_with("Missing: Codec (") && summary.contains("cannot play without it"),
+        "{summary}"
+    );
 }
 
 #[test]

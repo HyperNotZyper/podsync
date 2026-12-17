@@ -393,3 +393,20 @@ export interface AboutInfo {
   license: string;
   logFile: string;
 }
+
+export interface ExtensionRow {
+  id: string;
+  name: string;
+  file: string;
+  neededFor: string;
+  installed: boolean;
+  /** Missing only because PODSYNC_SIMULATE_MISSING_EXTENSIONS says so. */
+  simulated: boolean;
+  /** Songs on the iPod or in the music folder that need it. */
+  songs: number;
+}
+
+export interface ExtensionStatus {
+  rows: ExtensionRow[];
+  simulation: { missing: string[]; unknown: string[]; validIds: string[] };
+}

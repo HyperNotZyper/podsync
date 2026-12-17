@@ -63,7 +63,7 @@ fn missing_extensions_point_to_the_installer() {
     let checks = run_checks(&root, &scan(&root), None);
     let ext = &checks[0];
     assert_eq!(ext.status, CheckStatus::Warning);
-    assert_eq!(ext.summary, "Missing: FLAC.");
+    assert_eq!(ext.summary, "Missing: FLAC (1 song).");
     assert!(ext.detail.contains("RepriseOS Installer"));
     assert!(
         ext.items

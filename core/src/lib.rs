@@ -11,6 +11,7 @@ pub mod convert;
 pub mod cover;
 pub mod device;
 pub mod discover;
+pub mod extensions;
 pub mod fixes;
 pub mod fixplan;
 pub mod library;
