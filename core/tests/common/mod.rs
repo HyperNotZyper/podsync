@@ -191,7 +191,7 @@ pub fn snapshot(root: &Path) -> BTreeMap<String, String> {
         .map(|e| {
             let rel = podsync_core::paths::slashed(e.path().strip_prefix(root).unwrap());
             let hash = Sha256::digest(std::fs::read(e.path()).unwrap());
-            (rel, format!("{hash:x}"))
+            (rel, hash.iter().map(|b| format!("{b:02x}")).collect::<String>())
         })
         .collect()
 }
