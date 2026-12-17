@@ -69,14 +69,15 @@ describe("Device", () => {
   });
 
   it("lists every extension and warns about music whose extension is missing", async () => {
-    const row = (id: string, name: string, installed: boolean, songs = 0) => ({
+    const row = (id: string, name: string, installed: boolean, onIpod = 0, inMusic = 0) => ({
       id,
       name,
       file: `${id}.rvx`,
       neededFor: `needed for ${id}`,
       installed,
       simulated: false,
-      songs,
+      onIpod,
+      inMusic,
     });
     await renderApp("device", {
       handlers: {
@@ -85,8 +86,9 @@ describe("Device", () => {
             row("folder-sync", "Folder Sync", true),
             row("codec", "Codec (shared library)", false),
             row("flac", "FLAC", true),
-            row("hires-wav", "Hi-Res WAV/AIFF", false, 4),
+            row("hires-wav", "Hi-Res WAV/AIFF", false, 4, 142),
           ],
+          musicScanned: true,
           simulation: { missing: [], unknown: [], validIds: [] },
         }),
       },
@@ -94,11 +96,50 @@ describe("Device", () => {
     const list = await screen.findByRole("list", { name: "RepriseOS extensions" });
     expect(within(list).getByText("FLAC").closest("li")).toHaveTextContent("Installed");
     expect(within(list).getByText("Hi-Res WAV/AIFF").closest("li")).toHaveTextContent("Missing");
-    expect(screen.getByText(/4 songs need the Hi-Res WAV\/AIFF extension/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/4 songs on this iPod need the Hi-Res WAV\/AIFF extension/),
+    ).toBeInTheDocument();
+    // Two separate numbers, each saying where it comes from; never one mixed total.
+    expect(within(list).getByText("Hi-Res WAV/AIFF").closest("li")).toHaveTextContent(
+      "4 on this iPod · 142 in your music folder",
+    );
     expect(
       screen.getByText(/Codec is missing although a format extension is installed/),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Simulating missing extensions/)).toBeNull();
+  });
+
+  it("counts again after Check again and never keeps the numbers of the old scan", async () => {
+    let round = 0;
+    const rows = (onIpod: number) => [
+      {
+        id: "flac",
+        name: "FLAC",
+        file: "flac.rvx",
+        neededFor: "needed for .flac files",
+        installed: true,
+        simulated: false,
+        onIpod,
+        inMusic: 142,
+      },
+    ];
+    const { user } = await renderApp("device", {
+      handlers: {
+        extension_status: () => ({
+          rows: rows(round++ === 0 ? 7 : 0),
+          musicScanned: true,
+          simulation: { missing: [], unknown: [], validIds: [] },
+        }),
+      },
+    });
+    const list = await screen.findByRole("list", { name: "RepriseOS extensions" });
+    expect(list).toHaveTextContent("7 on this iPod · 142 in your music folder");
+    await user.click(screen.getByRole("button", { name: "Check again" }));
+    await waitFor(() =>
+      expect(screen.getByRole("list", { name: "RepriseOS extensions" })).toHaveTextContent(
+        "0 on this iPod · 142 in your music folder",
+      ),
+    );
   });
 
   it("shows a yellow banner while missing extensions are simulated", async () => {
@@ -113,9 +154,11 @@ describe("Device", () => {
               neededFor: "needed for Opus files",
               installed: false,
               simulated: true,
-              songs: 0,
+              onIpod: 0,
+              inMusic: 0,
             },
           ],
+          musicScanned: false,
           simulation: { missing: ["opus"], unknown: [], validIds: [] },
         }),
       },

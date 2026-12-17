@@ -443,10 +443,10 @@ fn extension_check_follows_the_formats_in_the_music() {
     opus(&root.join("Music/O/1.opus"), tags("1", "O"), 2);
     let check = ext(None);
     assert_eq!(check.status, CheckStatus::Warning);
-    assert_eq!(check.summary, "Missing: Opus (1 song).");
+    assert_eq!(check.summary, "Missing: Opus (1 song on this iPod).");
     assert!(
         check.items.contains(
-            &"Opus: not found: these songs stay at 0:00 (1 song on the iPod or in your music)"
+            &"Opus: not found: the songs on this iPod stay at 0:00 (1 song on this iPod)"
                 .to_string()
         ),
         "{:?}",
@@ -470,7 +470,7 @@ fn extension_check_follows_the_formats_in_the_music() {
     let lib = scan(&source, false);
     assert_eq!(
         ext(Some(&lib)).summary,
-        "Missing: Opus (1 song), WavPack (1 song), Hi-Res WAV/AIFF (1 song)."
+        "Missing: Opus (1 song on this iPod), WavPack (1 song in your music folder), Hi-Res WAV/AIFF (1 song in your music folder)."
     );
     for id in ["opus", "wavpack", "hires-wav"] {
         std::fs::write(root.join(format!("Reprise/Extensions/{id}.rvx")), b"RVX").unwrap();

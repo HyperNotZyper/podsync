@@ -16,7 +16,7 @@ export function DeviceChecks({
   onOpenLibraryIssues: () => void;
   onOpenCoverCheck: () => void;
 }) {
-  const { device, ipod, ipodScan } = useApp();
+  const { device, ipod, ipodScan, source } = useApp();
   const [checks, setChecks] = React.useState<Check[] | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [confirm, setConfirm] = React.useState<{ check: Check; fix: CheckFix } | null>(null);
@@ -24,6 +24,7 @@ export function DeviceChecks({
   const [running, setRunning] = React.useState<string | null>(null);
   const root = device?.root;
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new scan of the music folder changes the counts
   React.useEffect(() => {
     if (!root || !ipod || ipod.root !== root) {
       setChecks(null);
@@ -37,7 +38,7 @@ export function DeviceChecks({
     return () => {
       cancelled = true;
     };
-  }, [root, ipod]);
+  }, [root, ipod, source]);
 
   async function runFix(check: Check, fix: CheckFix | null = check.fix) {
     if (!root || !fix) return;

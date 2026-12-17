@@ -48,62 +48,82 @@ pub fn installed_extensions(root: &Path) -> BTreeSet<String> {
     crate::extensions::installed(root)
 }
 
-/// One extension the music needs, with how many songs need it.
+/// One extension the music needs, with how many songs need it and where they are.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Needed {
     pub id: &'static str,
     pub name: &'static str,
-    pub songs: usize,
+    /// Songs on the selected iPod (and only that iPod) that need it.
+    pub on_ipod: usize,
+    /// Songs in the scanned music folder on this computer that need it.
+    pub in_music: usize,
     pub installed: bool,
 }
 
-/// What the music in the libraries needs: Folder Sync always, each format extension of a
-/// format that occurs, and Codec, the library they share, with any of them.
-pub fn needed_extensions(root: &Path, libraries: &[&Library]) -> Vec<Needed> {
-    let installed = installed_extensions(root);
-    let mut songs: BTreeMap<&str, BTreeSet<&Path>> = BTreeMap::new();
-    for library in libraries {
-        let tracks = library
-            .albums
-            .iter()
-            .flat_map(|a| a.tracks.iter())
-            .chain(library.loose.iter());
-        for track in tracks {
-            if let Some(id) = track.needs.as_deref() {
-                if let Some((id, _)) = FORMAT_EXTENSIONS.iter().find(|(e, _)| *e == id) {
-                    // A song on the iPod and in the library counts once, by its file name.
-                    songs
-                        .entry(id)
-                        .or_default()
-                        .insert(Path::new(&track.file_name));
-                }
+/// Songs per format extension in one library.
+fn songs_by_format(library: Option<&Library>) -> BTreeMap<&'static str, usize> {
+    let mut counts = BTreeMap::new();
+    let Some(library) = library else {
+        return counts;
+    };
+    let tracks = library
+        .albums
+        .iter()
+        .flat_map(|a| a.tracks.iter())
+        .chain(library.loose.iter());
+    for track in tracks {
+        if let Some(id) = track.needs.as_deref() {
+            if let Some((id, _)) = FORMAT_EXTENSIONS.iter().find(|(e, _)| *e == id) {
+                *counts.entry(*id).or_insert(0) += 1;
             }
         }
     }
-    let total: usize = songs.values().map(BTreeSet::len).sum();
+    counts
+}
+
+/// What the music needs: Folder Sync always, each format extension of a format that occurs, and
+/// Codec, the library they share, with any of them. `ipod` must be the library of the iPod at
+/// `root`; the two counts are kept apart and never added up.
+pub fn needed_extensions(
+    root: &Path,
+    ipod: Option<&Library>,
+    source: Option<&Library>,
+) -> Vec<Needed> {
+    let installed = installed_extensions(root);
+    let on_ipod = songs_by_format(ipod);
+    let in_music = songs_by_format(source);
+    let total_ipod: usize = on_ipod.values().sum();
+    let total_music: usize = in_music.values().sum();
     let mut out = vec![Needed {
         id: "folder-sync",
         name: "Folder Sync",
-        songs: 0,
+        on_ipod: 0,
+        in_music: 0,
         installed: false,
     }];
     let format_installed = FORMAT_EXTENSIONS
         .iter()
         .any(|(id, _)| crate::extensions::has(&installed, id));
-    if total > 0 || format_installed {
+    if total_ipod + total_music > 0 || format_installed {
         out.push(Needed {
             id: "codec",
             name: "Codec",
-            songs: total,
+            on_ipod: total_ipod,
+            in_music: total_music,
             installed: false,
         });
     }
     for (id, name) in FORMAT_EXTENSIONS {
-        if let Some(set) = songs.get(id) {
+        let (i, m) = (
+            on_ipod.get(id).copied().unwrap_or(0),
+            in_music.get(id).copied().unwrap_or(0),
+        );
+        if i + m > 0 {
             out.push(Needed {
                 id,
                 name,
-                songs: set.len(),
+                on_ipod: i,
+                in_music: m,
                 installed: false,
             });
         }
@@ -123,15 +143,24 @@ fn count(n: usize, one: &str, many: &str) -> String {
 pub fn run_checks(root: &Path, ipod: &Library, source: Option<&Library>) -> Vec<Check> {
     let mut checks = Vec::new();
 
-    let mut libraries = vec![ipod];
-    libraries.extend(source);
-    let needed = needed_extensions(root, &libraries);
+    let needed = needed_extensions(root, Some(ipod), source);
     let missing: Vec<&Needed> = needed.iter().filter(|n| !n.installed).collect();
+    // A missing extension is a real warning when songs on this iPod need it (they stay at 0:00);
+    // when only songs in the music folder need it, it would be a problem once they are synced.
+    let on_ipod_missing = missing.iter().any(|n| n.on_ipod > 0);
+    let only_music_missing =
+        !missing.is_empty() && !on_ipod_missing && missing.iter().any(|n| n.in_music > 0);
     let names = |list: &[&Needed]| list.iter().map(|n| n.name).collect::<Vec<_>>().join(", ");
     checks.push(Check {
         id: "extensions".into(),
         title: "RepriseOS extensions".into(),
-        status: if missing.is_empty() { CheckStatus::Ok } else { CheckStatus::Warning },
+        status: if missing.is_empty() {
+            CheckStatus::Ok
+        } else if only_music_missing {
+            CheckStatus::Info
+        } else {
+            CheckStatus::Warning
+        },
         summary: if missing.is_empty() {
             format!(
                 "Everything your music needs is in /Reprise/Extensions: {}.",
@@ -140,9 +169,16 @@ pub fn run_checks(root: &Path, ipod: &Library, source: Option<&Library>) -> Vec<
         } else {
             let list = missing
                 .iter()
-                .map(|n| match n.songs {
-                    0 => n.name.to_string(),
-                    k => format!("{} ({})", n.name, count(k, "song", "songs")),
+                .map(|n| match (n.on_ipod, n.in_music) {
+                    (0, 0) => n.name.to_string(),
+                    (i, 0) => format!("{} ({} on this iPod)", n.name, count(i, "song", "songs")),
+                    (0, m) => format!("{} ({} in your music folder)", n.name, count(m, "song", "songs")),
+                    (i, m) => format!(
+                        "{} ({} on this iPod, {} in your music folder)",
+                        n.name,
+                        count(i, "song", "songs"),
+                        count(m, "song", "songs")
+                    ),
                 })
                 .collect::<Vec<_>>()
                 .join(", ");
@@ -153,6 +189,8 @@ pub fn run_checks(root: &Path, ipod: &Library, source: Option<&Library>) -> Vec<
                 "Missing: {list}.{}",
                 if codec_alone {
                     " Codec is missing although a format extension is installed: those formats cannot play without it."
+                } else if only_music_missing {
+                    " No song on this iPod needs it yet; it would be a problem if you sync those songs."
                 } else {
                     ""
                 }
@@ -162,15 +200,24 @@ pub fn run_checks(root: &Path, ipod: &Library, source: Option<&Library>) -> Vec<
         items: needed
             .iter()
             .map(|n| {
-                let songs = if n.songs > 0 {
-                    format!(" ({} on the iPod or in your music)", count(n.songs, "song", "songs"))
-                } else {
+                let mut where_ = Vec::new();
+                if n.on_ipod > 0 {
+                    where_.push(format!("{} on this iPod", count(n.on_ipod, "song", "songs")));
+                }
+                if n.in_music > 0 {
+                    where_.push(format!("{} in your music folder", count(n.in_music, "song", "songs")));
+                }
+                let songs = if where_.is_empty() {
                     String::new()
+                } else {
+                    format!(" ({})", where_.join(", "))
                 };
                 let state = if n.installed {
                     "installed".to_string()
-                } else if n.songs > 0 && n.id != "codec" {
-                    "not found: these songs stay at 0:00".to_string()
+                } else if n.on_ipod > 0 && n.id != "codec" {
+                    "not found: the songs on this iPod stay at 0:00".to_string()
+                } else if n.in_music > 0 && n.id != "codec" {
+                    "not found: would be a problem if you sync those songs".to_string()
                 } else {
                     "not found".to_string()
                 };

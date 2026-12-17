@@ -43,21 +43,21 @@ pub async fn extension_status(
 ) -> Result<podsync_core::extensions::Status, String> {
     blocking(move || {
         let state = app.state::<AppState>();
-        let ipod = lock(&state.ipod)?.clone();
+        // Only the library of the iPod at `root`: a scan of another iPod is never used.
+        let ipod = lock(&state.ipod)?.clone().filter(|l| l.root == root);
         let source = lock(&state.source)?.clone();
-        let libraries: Vec<&podsync_core::library::Library> =
-            ipod.iter().chain(source.iter()).collect();
-        let needed = podsync_core::checks::needed_extensions(&root, &libraries);
+        let needed = podsync_core::checks::needed_extensions(&root, ipod.as_ref(), source.as_ref());
         let songs = |id: &str| {
             needed
                 .iter()
                 .find(|n| n.id == id)
-                .map(|n| n.songs)
-                .unwrap_or(0)
+                .map(|n| (n.on_ipod, n.in_music))
+                .unwrap_or((0, 0))
         };
         Ok(podsync_core::extensions::status(
             &root,
             podsync_core::extensions::simulation(),
+            source.is_some(),
             &songs,
         ))
     })

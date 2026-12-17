@@ -406,12 +406,16 @@ export interface ExtensionRow {
   installed: boolean;
   /** Missing only because PODSYNC_SIMULATE_MISSING_EXTENSIONS says so. */
   simulated: boolean;
-  /** Songs on the iPod or in the music folder that need it. */
-  songs: number;
+  /** Songs on the selected iPod that need it. */
+  onIpod: number;
+  /** Songs in the music folder on this computer that need it. */
+  inMusic: number;
 }
 
 export interface ExtensionStatus {
   rows: ExtensionRow[];
+  /** Whether the music folder was scanned; without it inMusic says nothing. */
+  musicScanned: boolean;
   simulation: { missing: string[]; unknown: string[]; validIds: string[] };
 }
 

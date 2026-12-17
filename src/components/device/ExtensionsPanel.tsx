@@ -10,16 +10,19 @@ import { ExternalLink } from "../ui/ExternalLink";
  * it installs nothing. With PODSYNC_SIMULATE_MISSING_EXTENSIONS set, a yellow banner says so.
  */
 export function ExtensionsPanel() {
-  const { device, ipod } = useApp();
+  const { device, ipod, source } = useApp();
   const [status, setStatus] = React.useState<ExtensionStatus | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const root = device?.root;
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new scan of the music folder changes the counts
   React.useEffect(() => {
     if (!root || !ipod || ipod.root !== root) {
       setStatus(null);
       return;
     }
+    // Never keep numbers of the previous device or scan while the new ones are counted.
+    setStatus(null);
     let cancelled = false;
     backend()
       .invoke<ExtensionStatus>("extension_status", { root })
@@ -28,7 +31,7 @@ export function ExtensionsPanel() {
     return () => {
       cancelled = true;
     };
-  }, [root, ipod]);
+  }, [root, ipod, source]);
 
   if (error) {
     return (
@@ -44,7 +47,10 @@ export function ExtensionsPanel() {
     (r) => r.id !== "codec" && r.id !== "folder-sync" && r.installed,
   );
   const missingWithSongs = status.rows.filter(
-    (r) => !r.installed && r.songs > 0 && r.id !== "codec",
+    (r) => !r.installed && r.onIpod > 0 && r.id !== "codec",
+  );
+  const onlyMusic = status.rows.filter(
+    (r) => !r.installed && r.onIpod === 0 && r.inMusic > 0 && r.id !== "codec",
   );
   return (
     <div>
@@ -63,7 +69,12 @@ export function ExtensionsPanel() {
               <strong className="font-medium">{row.name}</strong>
               <span className="block text-[12px] text-body">
                 {row.neededFor}
-                {row.songs > 0 && ` · ${plural(row.songs, "song")} here`}
+                {row.id !== "folder-sync" && (
+                  <>
+                    {` · ${row.onIpod} on this iPod`}
+                    {status.musicScanned && ` · ${row.inMusic} in your music folder`}
+                  </>
+                )}
               </span>
             </span>
             <span
@@ -78,7 +89,14 @@ export function ExtensionsPanel() {
       </ul>
       {missingWithSongs.map((row) => (
         <p key={row.id} role="alert" className="mt-2 px-2 text-[13px] text-warning">
-          {plural(row.songs, "song")} need the {row.name} extension, which is not installed.
+          {plural(row.onIpod, "song")} on this iPod need the {row.name} extension, which is not
+          installed; they stay at 0:00.
+        </p>
+      ))}
+      {onlyMusic.map((row) => (
+        <p key={row.id} role="status" className="mt-2 px-2 text-[13px] text-body">
+          {plural(row.inMusic, "song")} in your music folder need the {row.name} extension, which is
+          not installed. No song on this iPod needs it yet; it would be a problem if you sync them.
         </p>
       ))}
       {codecMissing && formatInstalled && (

@@ -203,19 +203,28 @@ pub struct Row {
     pub installed: bool,
     /// Missing only because the environment simulates it.
     pub simulated: bool,
-    /// Songs that need it on the iPod or in the music folder.
-    pub songs: usize,
+    /// Songs on the selected iPod that need it.
+    pub on_ipod: usize,
+    /// Songs in the music folder on this computer that need it.
+    pub in_music: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
     pub rows: Vec<Row>,
+    /// Whether the music folder was scanned; without it `in_music` says nothing.
+    pub music_scanned: bool,
     pub simulation: Simulation,
 }
 
-/// The rows for the Device screen; `songs` is the number of songs that need each extension.
-pub fn status(root: &Path, sim: &Simulation, songs: &dyn Fn(&str) -> usize) -> Status {
+/// The rows for the Device screen; `songs` gives (on this iPod, in the music folder) for each extension.
+pub fn status(
+    root: &Path,
+    sim: &Simulation,
+    music_scanned: bool,
+    songs: &dyn Fn(&str) -> (usize, usize),
+) -> Status {
     let real = real_installed(root);
     let shown = installed_with(root, sim);
     let rows = EXTENSIONS
@@ -227,11 +236,13 @@ pub fn status(root: &Path, sim: &Simulation, songs: &dyn Fn(&str) -> usize) -> S
             needed_for: d.needed_for.into(),
             installed: has(&shown, d.id),
             simulated: has(&real, d.id) && !has(&shown, d.id),
-            songs: songs(d.id),
+            on_ipod: songs(d.id).0,
+            in_music: songs(d.id).1,
         })
         .collect();
     Status {
         rows,
+        music_scanned,
         simulation: sim.clone(),
     }
 }
@@ -274,7 +285,7 @@ mod tests {
             dir.path().join("Reprise/Extensions/opus.rvx").exists(),
             "nothing on the iPod changes"
         );
-        let st = status(dir.path(), &sim, &|_| 0);
+        let st = status(dir.path(), &sim, false, &|_| (0, 0));
         let opus = st.rows.iter().find(|r| r.id == "opus").unwrap();
         assert!(!opus.installed && opus.simulated);
         let flac = st.rows.iter().find(|r| r.id == "flac").unwrap();
