@@ -7,6 +7,7 @@ use common::*;
 use podsync_core::cache::ScanCache;
 use podsync_core::fixall::{apply_fix_all, plan_fix_all, undo_all, Playable};
 use podsync_core::library::{scan_ipod, Library};
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -174,6 +175,7 @@ fn the_preview_lists_fixable_albums_apart_from_the_ones_that_need_your_input() {
     assert_eq!(snapshot(&ipod), before, "planning writes nothing");
 }
 
+#[cfg(unix)]
 #[test]
 fn a_batch_fixes_one_album_at_a_time_continues_after_a_failure_and_undo_all_puts_it_back() {
     let dir = tempfile::tempdir().unwrap();
