@@ -191,12 +191,9 @@ release workflow.
 
 ## Task 5: icon, README, English, public-ready
 
-- [x] Icon: `assets/logo.png` / `assets/logo.svg` (iPod, sync arrows, the "R" from the RepriseOS
-      Installer) replaces the old icon in `src-tauri/icons` (generated with `pnpm tauri icon`),
-      the About page, README, deb/rpm/PKGBUILD/install.sh. Checked at 32 and 48 px: the R turns into
-      a blob, so 16/24/32/48 px use the version without the R and 64 px and up keep it
-      (icon.ico mixes both). Home does not show an app icon, to stay identical to the Installer.
-- [x] `assets/repriseos-logo.png` fetched from the RepriseOS Installer repo (used in the README).
+- [x] Icon: `assets/logo.svg` is the single source (two round sync arrows around a music note, no
+      letters); `assets/logo.png` and `src-tauri/icons` are generated from it (see
+      `assets/README.md`). The earlier icon with an "R" and the RepriseOS logo file were removed.
 - [x] README: logo, AI note, "Made for RepriseOS" (unofficial, not affiliated, RepriseOS only),
       credits. About page has the same notice plus the AI remark (covered in tests/home.test.tsx).
 - [x] Everything in the repo is English (README, UI, errors, comments, tests, demo data).

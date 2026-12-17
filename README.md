@@ -66,9 +66,7 @@ Only **Linux (Arch / CachyOS with KDE)** has been tried on real hardware. **Wind
 
 ## Made for RepriseOS
 
-<img src="assets/repriseos-logo.png" alt="RepriseOS logo" width="48" align="right">
-
-PodSync is an unofficial companion tool for RepriseOS and is not affiliated with or endorsed by the RepriseOS project. The UI style and the "R" in the logo are taken from the RepriseOS Installer (GPL-3.0). It works with RepriseOS and its Folder Sync extension only: PodSync prepares files, folders and covers, and never writes the iTunesDB, so music will not show up on stock Apple firmware.
+PodSync is an unofficial tool, not affiliated with RepriseOS. It is made to work with RepriseOS, and the UI style and parts of the code come from the RepriseOS Installer (GPL-3.0). It works with RepriseOS and its Folder Sync extension only: PodSync prepares files, folders and covers, and never writes the iTunesDB, so music will not show up on stock Apple firmware.
 
 - [RepriseOS Installer](https://github.com/RepriseOS/installer): installs RepriseOS and its extensions (PodSync installs nothing itself).
 - [RepriseOS extensions](https://github.com/RepriseOS/extensions): Folder Sync, Codec, FLAC, Opus and the others.
@@ -369,8 +367,8 @@ pnpm typecheck && pnpm lint
 
 PodSync reuses the design and parts of the code of the
 [RepriseOS Installer](https://github.com/RepriseOS/installer), and is free software under the
-GNU General Public License v3.0, like the installer. See [COPYING](COPYING). The "R" in the logo
-comes from the RepriseOS Installer; the rest of the icon and the other icons are drawn for PodSync.
+GNU General Public License v3.0, like the installer. See [COPYING](COPYING). The PodSync icon is
+drawn for PodSync (`assets/logo.svg`).
 
 PodSync is an unofficial companion tool. It is not affiliated with or endorsed by the RepriseOS
 project, and it works with RepriseOS and Folder Sync only. It was written by AI; see the note at

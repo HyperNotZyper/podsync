@@ -39,7 +39,7 @@ export function AboutScreen({ onDone }: { onDone: () => void }) {
           extension only.
         </p>
         <p>
-          The UI style and the “R” in the logo come from the{" "}
+          The UI style comes from the{" "}
           <ExternalLink href="https://github.com/RepriseOS/installer">
             RepriseOS Installer
           </ExternalLink>
