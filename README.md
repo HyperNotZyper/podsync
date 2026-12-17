@@ -208,9 +208,10 @@ which one.
 
 ## How PodSync is made
 
-PodSync's code is written by AI (Claude, through Claude Code). The maintainer tests it on a real
-iPod, reads the changes and decides what is pushed. The tests run in CI on Linux and Windows. There
-is no separate review or audit procedure beyond that.
+PodSync's code is written by AI (Claude, through Claude Code). The maintainer directs the design
+and decides what is built, tests it on a real iPod, reads the changes and decides what is pushed.
+The tests run in CI on Linux and Windows. There is no separate review or audit procedure beyond
+that.
 
 ## Releases and versions
 
@@ -372,4 +373,9 @@ drawn for PodSync (`assets/logo.svg`).
 
 PodSync is an unofficial companion tool. It is not affiliated with or endorsed by the RepriseOS
 project, and it works with RepriseOS and Folder Sync only. It was written by AI; see the note at
-the top, and [CONTRIBUTING.md](CONTRIBUTING.md) if you want to help.
+the top.
+
+## Contributing
+
+Bug reports and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to build
+PodSync and what a good report or pull request looks like.
