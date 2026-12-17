@@ -8,7 +8,7 @@ import { Button } from "../ui/Button";
  * Linux: an iPod that is plugged in but not mounted. Mount goes through udisks2 on the system
  * bus (no sudo, no pkexec). Without udisks2 there is no button, only a short hint.
  */
-export function MountPanel() {
+export function MountPanel({ ejected = false }: { ejected?: boolean }) {
   const [status, refresh] = useUdisks(true);
   const [busy, setBusy] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -21,6 +21,9 @@ export function MountPanel() {
     );
   }
   const waiting = status.ipods.filter((i) => i.mountedAt === null);
+  if (ejected && waiting.length === 0) {
+    return <p className="text-[12.5px] text-body">iPod disconnected.</p>;
+  }
   return (
     <div className="space-y-2">
       {waiting.map((ipod) => (

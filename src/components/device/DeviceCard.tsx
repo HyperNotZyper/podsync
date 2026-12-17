@@ -1,6 +1,7 @@
 import { formatBytes, shortPath } from "../../lib/format";
 import type { DeviceInfo } from "../../lib/types";
 import { IpodIcon } from "../ui/IpodIcon";
+import { EjectButton } from "./EjectButton";
 
 export function CapacityBar({ device, className }: { device: DeviceInfo; className?: string }) {
   const used = device.capacity ? ((device.capacity - device.free) / device.capacity) * 100 : 0;
@@ -22,14 +23,19 @@ export function DeviceCard({ device }: { device: DeviceInfo }) {
     <div className="app-well flex items-center gap-5 px-6 py-5 text-left">
       <IpodIcon size={86} />
       <div className="min-w-0 flex-1">
-        <h2 className="truncate text-[22px] font-medium tracking-tight">{device.name}</h2>
-        {(device.modelName || device.model) && (
-          <p className="text-[12px] text-body">
-            {device.modelName ?? `Model ${device.model}`}
-            {device.modelName && device.model ? ` (${device.model.replace(/^[a-z]/, "")})` : ""}
-            {device.serial ? ` · serial ${device.serial}` : ""}
-          </p>
-        )}
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+          <div className="min-w-0 flex-1 basis-56">
+            <h2 className="text-[22px] font-medium tracking-tight break-words">{device.name}</h2>
+            {(device.modelName || device.model) && (
+              <p className="text-[12px] text-body">
+                {device.modelName ?? `Model ${device.model}`}
+                {device.modelName && device.model ? ` (${device.model.replace(/^[a-z]/, "")})` : ""}
+                {device.serial ? ` · serial ${device.serial}` : ""}
+              </p>
+            )}
+          </div>
+          <EjectButton />
+        </div>
         <dl className="detail-facts mt-3 border-0 pt-0">
           <dt>Mounted at</dt>
           <dd className="font-mono text-[12px] break-all">{shortPath(device.root)}</dd>

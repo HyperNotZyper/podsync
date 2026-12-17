@@ -14,8 +14,8 @@ export function EjectPanel({ compact = false }: { compact?: boolean }) {
   if (ejected && !device) {
     return (
       <p role="status" className="text-[13px] text-ok">
-        Ejected. The iPod may now import your changes (RepriseOS Folder Sync). Wait until it shows
-        its normal menu before unplugging.
+        <strong className="font-medium">Safe to unplug the iPod.</strong> Folder Sync may now import
+        your changes; wait until the iPod shows its normal menu.
       </p>
     );
   }

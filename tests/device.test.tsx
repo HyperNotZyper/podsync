@@ -12,8 +12,41 @@ describe("Device", () => {
     const checks = await screen.findByRole("list", { name: "Health checks" });
     expect(await within(checks).findByText("Codec, FLAC and Folder Sync")).toBeInTheDocument();
     expect(within(checks).getByText("Artwork database")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Eject safely" })).toBeInTheDocument();
-    expect(screen.getByText(/Folder Sync imports the music/)).toBeInTheDocument();
+  });
+
+  it("has exactly one Eject button, in the iPod card at the top", async () => {
+    await renderApp("device");
+    const heading = await screen.findByRole("heading", { name: "IPOD" });
+    const buttons = await screen.findAllByRole<HTMLButtonElement>("button", { name: "Eject iPod" });
+    const eject = buttons[0] as HTMLButtonElement;
+    expect(buttons).toHaveLength(1);
+    const card = heading.closest(".app-well") as HTMLElement;
+    expect(within(card).getByRole("button", { name: "Eject iPod" })).toBe(eject);
+    expect(within(card).getByText("Mounted at")).toBeInTheDocument();
+    // Same row as the name, not in the health checks.
+    const checks = await screen.findByRole("list", { name: "Health checks" });
+    expect(within(checks).queryByRole("button", { name: /Eject/ })).toBeNull();
+    // Reachable with the keyboard.
+    eject.focus();
+    expect(eject).toHaveFocus();
+  });
+
+  it("disables Eject while a task runs and says why", async () => {
+    await renderApp("device");
+    const { runTask } = await import("../src/lib/store");
+    let finish: () => void = () => undefined;
+    const running = runTask(
+      "Syncing albums",
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    expect(await screen.findByRole("button", { name: "Eject iPod" })).toBeDisabled();
+    expect(screen.getByText(/Wait until “Syncing albums” has finished/)).toBeInTheDocument();
+    finish();
+    await running;
+    await waitFor(() => expect(screen.getByRole("button", { name: "Eject iPod" })).toBeEnabled());
   });
 
   it("renames ArtworkDB only after confirmation", async () => {
@@ -42,12 +75,10 @@ describe("Device", () => {
 
   it("ejects the iPod", async () => {
     const { user, mock } = await renderApp("device");
-    await user.click(await screen.findByRole("button", { name: "Eject safely" }));
-    expect(
-      await screen.findByText(
-        /The iPod may now import your changes \(RepriseOS Folder Sync\)\. Wait until it shows its normal menu before unplugging/,
-      ),
-    ).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Eject iPod" }));
+    expect(await screen.findByText(/Safe to unplug the iPod\./)).toBeInTheDocument();
+    expect(await screen.findByText("iPod disconnected.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Eject iPod" })).toBeNull();
     expect(mock.calls.some((c) => c.command === "eject")).toBe(true);
   });
 
@@ -65,7 +96,7 @@ describe("Device", () => {
   it("asks to mount the iPod when there is none", async () => {
     await renderApp("device", { device: false });
     expect(await screen.findByRole("button", { name: "Choose iPod…" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Eject safely" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Eject iPod" })).not.toBeInTheDocument();
   });
 
   it("lists every extension and warns about music whose extension is missing", async () => {
@@ -224,7 +255,7 @@ describe("Device", () => {
     expect(
       await screen.findByText(/Install and start udisks2 to eject the iPod/),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Eject safely" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Eject iPod" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Mount" })).toBeNull();
   });
 

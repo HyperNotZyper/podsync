@@ -25,7 +25,7 @@ interface DeviceScreenProps {
 }
 
 export function DeviceScreen({ onBack, onOpenLibraryIssues, onOpenCoverCheck }: DeviceScreenProps) {
-  const { device, devices, deviceStatus, deviceError, ipodScan, settings } = useApp();
+  const { device, devices, deviceStatus, deviceError, ejected, ipodScan, settings } = useApp();
   const headingRef = useHeadingFocus();
   const [udisks] = useUdisks(false);
   return (
@@ -164,9 +164,6 @@ export function DeviceScreen({ onBack, onOpenLibraryIssues, onOpenCoverCheck }: 
               The iPod plays these songs but converts them while playing, which uses more battery.
             </p>
           </div>
-          <div className="mt-8 border-t border-line pt-6">
-            <EjectPanel />
-          </div>
         </>
       ) : (
         <div className="app-well flex flex-col items-center gap-3 px-6 py-12 text-center">
@@ -178,8 +175,8 @@ export function DeviceScreen({ onBack, onOpenLibraryIssues, onOpenCoverCheck }: 
             Connect the iPod and open it in Dolphin, or choose its folder by hand. PodSync notices
             it as soon as it is mounted.
           </p>
-          <MountPanel />
           <EjectPanel />
+          <MountPanel ejected={ejected} />
           {deviceError && (
             <p role="alert" className="text-[13px] text-error">
               {deviceError}

@@ -70,3 +70,5 @@ The first release. Everything below was added since the first prototype (v0.1.0)
   README, About window, `CONTRIBUTING.md`.
 - Links in the app (repriseos.com, the RepriseOS Installer, PodSync on GitHub) now open in your
   default browser; if that fails, the address is shown with a Copy button.
+- The Eject button is now at the top of the Device screen, in the iPod card, so you no longer have to
+  scroll down to eject.
