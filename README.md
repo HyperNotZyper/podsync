@@ -213,6 +213,12 @@ and decides what is built, tests it on a real iPod, reads the changes and decide
 The tests run in CI on Linux and Windows. There is no separate review or audit procedure beyond
 that.
 
+## Dependencies
+
+Dependency updates come in automatically through Dependabot, every Monday. Minor and patch updates
+are merged by themselves once the tests pass on Linux and Windows; major updates are looked at by
+hand. A weekly audit checks the Rust and npm dependencies for known vulnerabilities.
+
 ## Releases and versions
 
 The version lives in one file, `VERSION` (`X.Y.Z`). `python3 scripts/version.py` shows it

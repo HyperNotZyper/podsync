@@ -1,0 +1,16 @@
+# Advisories that are accepted on purpose. Only the four "unmaintained" notices below; any real
+# vulnerability still makes `cargo audit` fail.
+[advisories]
+ignore = [
+  # paste: unmaintained. Comes in through tauri-plugin-opener; waiting for a fix upstream.
+  "RUSTSEC-2024-0436",
+  # zbus_names: unmaintained. Comes in through tauri-plugin-opener (zbus 5); waits for zbus 6
+  # upstream, see tauri-apps/plugins-workspace#3716.
+  "RUSTSEC-2026-0371",
+  # zvariant: unmaintained. Comes in through tauri-plugin-opener; waits for zbus 6 upstream
+  # (tauri-apps/plugins-workspace#3716).
+  "RUSTSEC-2026-0370",
+  # zvariant_derive: unmaintained. Comes in through tauri-plugin-opener; waits for zbus 6 upstream
+  # (tauri-apps/plugins-workspace#3716).
+  "RUSTSEC-2026-0372",
+]

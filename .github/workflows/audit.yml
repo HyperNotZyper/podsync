@@ -1,0 +1,30 @@
+name: Security audit
+
+# Weekly check of the Rust and npm dependencies against the advisory databases.
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: Audit dependencies
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+      - uses: pnpm/action-setup@v6
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked
+      - name: Rust advisories (.cargo/audit.toml lists the accepted ones)
+        run: cargo audit
+      - run: pnpm install --frozen-lockfile
+      - name: npm advisories (production dependencies)
+        run: pnpm audit --prod
